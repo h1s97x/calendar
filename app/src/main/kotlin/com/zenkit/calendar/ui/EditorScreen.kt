@@ -942,7 +942,7 @@ private fun CategoryChip(
     // 亮色下彩色底配白字；暗色下强调色已整体提亮，亮色底（如琥珀、绿）也改用深色字，保证对比度。
     val selectedContent = when {
         category == EventCategory.DEFAULT -> scheme.onPrimary
-        rememberDarkTheme() || accent.luminance() > 0.36f -> Color(0xFF15161A)
+        preferDarkContentOnAccent(accent.luminance(), rememberDarkTheme()) -> Color(0xFF15161A)
         else -> Color.White
     }
     Row(
@@ -982,7 +982,7 @@ private fun PriorityChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = priorityColor(priority)
-    val selectedContent = if (rememberDarkTheme() || accent.luminance() > 0.36f) Color(0xFF15161A) else Color.White
+    val selectedContent = if (preferDarkContentOnAccent(accent.luminance(), rememberDarkTheme())) Color(0xFF15161A) else Color.White
     Row(
         modifier = Modifier
             .tappable(

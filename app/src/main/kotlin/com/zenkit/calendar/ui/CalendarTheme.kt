@@ -192,6 +192,13 @@ fun CalendarTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
 @Composable
 internal fun rememberDarkTheme(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
+/**
+ * 实心强调色块上的文字是否应改用深色墨色：暗色主题下强调色已整体提亮，一律深色；
+ * 亮色主题下只有亮度较高的强调色（如琥珀、绿）改用深色，其余仍用白字。
+ */
+internal fun preferDarkContentOnAccent(accentLuminance: Float, darkTheme: Boolean): Boolean =
+    darkTheme || accentLuminance > 0.36f
+
 /** 日程分类/事件颜色：默认分类跟随主题强调色，暗色下其余分类适当提亮保证对比度。 */
 @Composable
 internal fun eventAccent(colorArgb: Long): Color {
