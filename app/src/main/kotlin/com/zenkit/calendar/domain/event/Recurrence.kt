@@ -1,0 +1,150 @@
+package com.zenkit.calendar.domain.event
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/** 重复周期的单位。 */
+enum class RecurrenceUnit { DAY, WEEK, MONTH, YEAR }
+
+/** 编辑页预设的重复方式；自定义表示按间隔与单位重复。 */
+enum class RecurrencePreset { NONE, DAILY, WEEKLY, MONTHLY, YEARLY, CUSTOM }
+
+/**
+ * 日程重复规则：[unit] 每 [interval] 次重复，[until] 为最后一次重复的日期（含当天，null 表示一直重复）。
+ */
+data class RecurrenceRule(
+    val unit: RecurrenceUnit,
+    val interval: Int = 1,
+    val until: LocalDate? = null,
+) {
+    init {
+        require(interval >= 1) { "重复间隔必须大于 0" }
+    }
+
+    /** 若规则恰好等于内置预设（间隔 1 且无截止日期），返回对应预设，否则为 CUSTOM。 */
+    val preset: RecurrencePreset
+        get() = if (until == null) {
+            when {
+                unit == RecurrenceUnit.DAY && interval == 1 -> RecurrencePreset.DAILY
+                unit == RecurrenceUnit.WEEK && interval == 1 -> RecurrencePreset.WEEKLY
+                unit == RecurrenceUnit.MONTH && interval == 1 -> RecurrencePreset.MONTHLY
+                unit == RecurrenceUnit.YEAR && interval == 1 -> RecurrencePreset.YEARLY
+                else -> RecurrencePreset.CUSTOM
+            }
+        } else {
+            RecurrencePreset.CUSTOM
+        }
+
+    companion object {
+        val DAILY = RecurrenceRule(RecurrenceUnit.DAY, 1)
+        val WEEKLY = RecurrenceRule(RecurrenceUnit.WEEK, 1)
+        val MONTHLY = RecurrenceRule(RecurrenceUnit.MONTH, 1)
+        val YEARLY = RecurrenceRule(RecurrenceUnit.YEAR, 1)
+    }
+}
+
+/** 某一次发生（单次日程即唯一一次）。 */
+data class EventOccurrence(
+    val event: CalendarEvent,
+    val startAt: Long,
+    val endAt: Long,
+    /** 从 0 开始的第几次，单次日程恒为 0。 */
+    val index: Int,
+) {
+    val isRecurring: Boolean get() = event.recurrence != null
+}
+
+/** 把单次日程与重复日程展开为与查询区间 [rangeStart, rangeEnd) 有交集的若干次发生。 */
+object RecurrenceExpander {
+
+    /** 单个日程在一个区间内最多展开这么多次，避免异常规则拖垮界面。 */
+    const val MAX_OCCURRENCES_IN_RANGE = 400
+
+    fun occurrencesInRange(
+        event: CalendarEvent,
+        rangeStart: Long,
+        rangeEnd: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<EventOccurrence> {
+        if (rangeEnd <= rangeStart) return emptyList()
+        val rule = event.recurrence
+            ?: return if (event.startAt < rangeEnd && event.endAt > rangeStart) {
+                listOf(EventOccurrence(event, event.startAt, event.endAt, 0))
+            } else {
+                emptyList()
+            }
+
+        val baseStart = Instant.ofEpochMilli(event.startAt).atZone(zone)
+        val baseDate = baseStart.toLocalDate()
+        val baseTime: LocalTime = baseStart.toLocalTime()
+        val durationMillis = (event.endAt - event.startAt).coerceAtLeast(1L)
+        val allDayDays = if (event.allDay) {
+            val endDate = Instant.ofEpochMilli(event.endAt).atZone(zone).toLocalDate()
+            ChronoUnit.DAYS.between(baseDate, endDate).coerceAtLeast(1L)
+        } else {
+            1L
+        }
+
+        fun dateAt(index: Int): LocalDate = when (rule.unit) {
+            RecurrenceUnit.DAY -> baseDate.plusDays(index.toLong() * rule.interval)
+            RecurrenceUnit.WEEK -> baseDate.plusWeeks(index.toLong() * rule.interval)
+            RecurrenceUnit.MONTH -> baseDate.plusMonths(index.toLong() * rule.interval)
+            RecurrenceUnit.YEAR -> baseDate.plusYears(index.toLong() * rule.interval)
+        }
+
+        fun startAtOf(index: Int): Long =
+            if (event.allDay) {
+                EventTime.dayStartMillis(dateAt(index), zone)
+            } else {
+                dateAt(index).atTime(baseTime).atZone(zone).toInstant().toEpochMilli()
+            }
+
+        fun endAtOf(index: Int): Long =
+            if (event.allDay) {
+                EventTime.dayStartMillis(dateAt(index).plusDays(allDayDays), zone)
+            } else {
+                startAtOf(index) + durationMillis
+            }
+
+        fun allowed(index: Int): Boolean {
+            val until = rule.until ?: return true
+            return !dateAt(index).isAfter(until)
+        }
+
+        if (!allowed(0)) return emptyList()
+
+        // 二分（指数探测上界）找第一个 endAt > rangeStart 的序号，避免远期重复日程从头遍历。
+        var firstIndex = 0
+        if (endAtOf(0) <= rangeStart) {
+            var hi = 1
+            while (endAtOf(hi) <= rangeStart) {
+                if (!allowed(hi) || hi > 1_000_000) return emptyList()
+                hi *= 2
+            }
+            var left = 1
+            var right = hi
+            while (left < right) {
+                val mid = (left + right) ushr 1
+                if (endAtOf(mid) > rangeStart) right = mid else left = mid + 1
+            }
+            firstIndex = left
+        }
+
+        val result = ArrayList<EventOccurrence>()
+        var index = firstIndex
+        while (result.size < MAX_OCCURRENCES_IN_RANGE) {
+            if (!allowed(index)) break
+            val start = startAtOf(index)
+            if (start >= rangeEnd) break
+            val end = endAtOf(index)
+            if (end > rangeStart) {
+                result += EventOccurrence(event, start, end, index)
+            }
+            index++
+        }
+        return result
+    }
+}

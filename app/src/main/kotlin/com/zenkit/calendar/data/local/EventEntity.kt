@@ -10,7 +10,16 @@ data class EventEntity(
     val startAt: Long,
     val endAt: Long,
     val note: String,
-    val reminderMinutes: Int?,
+    val allDay: Boolean,
+    val location: String,
+    val category: String,
+    /** 逗号分隔的提醒分钟数（升序去重），空串 = 不提醒。 */
+    val reminders: String,
+    /** 重复单位（DAY/WEEK/MONTH/YEAR），null = 不重复。 */
+    val recurrenceUnit: String?,
+    val recurrenceInterval: Int,
+    /** 重复截止日期（epochDay，含当天），null = 一直重复。 */
+    val recurrenceUntil: Long?,
     val createdAt: Long,
     val updatedAt: Long,
 )

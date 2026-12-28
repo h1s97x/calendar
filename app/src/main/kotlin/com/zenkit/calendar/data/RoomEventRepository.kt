@@ -3,17 +3,25 @@ package com.zenkit.calendar.data
 import com.zenkit.calendar.data.local.EventDao
 import com.zenkit.calendar.data.local.EventEntity
 import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventRepository
+import com.zenkit.calendar.domain.event.RecurrenceRule
+import com.zenkit.calendar.domain.event.RecurrenceUnit
+import com.zenkit.calendar.domain.event.ReminderCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 class RoomEventRepository(
     private val dao: EventDao,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : EventRepository {
 
-    override fun observeInRange(rangeStart: Long, rangeEnd: Long): Flow<List<CalendarEvent>> =
-        dao.observeInRange(rangeStart, rangeEnd).map { list -> list.map { it.toDomain() } }
+    override fun observeForRange(rangeStart: Long, rangeEnd: Long): Flow<List<CalendarEvent>> =
+        dao.observeForRange(rangeStart, rangeEnd).map { list -> list.map { it.toDomain() } }
+
+    override fun observeSearch(pattern: String): Flow<List<CalendarEvent>> =
+        dao.observeSearch(pattern).map { list -> list.map { it.toDomain() } }
 
     override suspend fun findById(id: Long): CalendarEvent? = dao.findById(id)?.toDomain()
 
@@ -32,26 +40,44 @@ class RoomEventRepository(
         dao.deleteById(id)
     }
 
-    override suspend fun upcomingWithReminder(nowMillis: Long): List<CalendarEvent> =
-        dao.upcomingWithReminder(nowMillis).map { it.toDomain() }
+    override suspend fun allWithReminders(): List<CalendarEvent> =
+        dao.allWithReminders().map { it.toDomain() }
 }
 
-private fun EventEntity.toDomain() = CalendarEvent(
+private fun EventEntity.toDomain(): CalendarEvent = CalendarEvent(
     id = id,
     title = title,
     startAt = startAt,
     endAt = endAt,
     note = note,
-    reminderMinutes = reminderMinutes,
+    allDay = allDay,
+    location = location,
+    category = EventCategory.entries.firstOrNull { it.name == category } ?: EventCategory.DEFAULT,
+    reminders = ReminderCodec.decode(reminders),
+    recurrence = recurrenceUnit
+        ?.let { name -> RecurrenceUnit.entries.firstOrNull { it.name == name } }
+        ?.let { unit ->
+            RecurrenceRule(
+                unit = unit,
+                interval = recurrenceInterval.coerceAtLeast(1),
+                until = recurrenceUntil?.let { LocalDate.ofEpochDay(it) },
+            )
+        },
 )
 
-private fun CalendarEvent.toEntity(createdAt: Long, updatedAt: Long) = EventEntity(
+private fun CalendarEvent.toEntity(createdAt: Long, updatedAt: Long): EventEntity = EventEntity(
     id = id,
     title = title,
     startAt = startAt,
     endAt = endAt,
     note = note,
-    reminderMinutes = reminderMinutes,
+    allDay = allDay,
+    location = location,
+    category = category.name,
+    reminders = ReminderCodec.encode(reminders),
+    recurrenceUnit = recurrence?.unit?.name,
+    recurrenceInterval = recurrence?.interval ?: 1,
+    recurrenceUntil = recurrence?.until?.toEpochDay(),
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

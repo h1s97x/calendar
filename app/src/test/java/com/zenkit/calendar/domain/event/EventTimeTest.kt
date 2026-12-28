@@ -156,6 +156,57 @@ class EventTimeTest {
     }
 
     @Test
+    fun `millis overloads and all day range text`() {
+        assertEquals(
+            listOf(LocalDate.of(2026, 12, 28)),
+            EventTime.coveredDates(
+                millisAt(2026, 12, 28, 9, 0),
+                millisAt(2026, 12, 28, 10, 0),
+                zone,
+            ),
+        )
+        assertTrue(
+            EventTime.overlapsDay(
+                millisAt(2026, 12, 28, 9, 0),
+                millisAt(2026, 12, 28, 10, 0),
+                LocalDate.of(2026, 12, 28),
+                zone,
+            ),
+        )
+        assertFalse(
+            EventTime.overlapsDay(
+                millisAt(2026, 12, 28, 9, 0),
+                millisAt(2026, 12, 28, 10, 0),
+                LocalDate.of(2026, 12, 29),
+                zone,
+            ),
+        )
+        // 全天：右开边界为次日 00:00
+        val singleDayStart = EventTime.dayStartMillis(LocalDate.of(2026, 12, 28), zone)
+        val singleDayEnd = EventTime.dayStartMillis(LocalDate.of(2026, 12, 29), zone)
+        assertEquals("全天", EventText.formatAllDayRange(singleDayStart, singleDayEnd, zone))
+        val twoDayEnd = EventTime.dayStartMillis(LocalDate.of(2026, 12, 30), zone)
+        assertEquals("12月28日 - 12月29日 · 全天", EventText.formatAllDayRange(singleDayStart, twoDayEnd, zone))
+    }
+
+    @Test
+    fun `date and week range texts`() {
+        assertEquals("12月28日", EventText.formatDate(LocalDate.of(2026, 12, 28), 2026))
+        assertEquals("2025年12月28日", EventText.formatDate(LocalDate.of(2025, 12, 28), 2026))
+        assertEquals("2026年12月28日", EventText.formatFullDate(LocalDate.of(2026, 12, 28)))
+        // 2026-01-05 是周一，同一年内的一周
+        assertEquals(
+            "1月5日 - 1月11日",
+            EventText.formatWeekRange(LocalDate.of(2026, 1, 5)),
+        )
+        // 2026-12-28 是周一，跨年的一周带年份
+        assertEquals(
+            "2026年12月28日 - 2027年1月3日",
+            EventText.formatWeekRange(LocalDate.of(2026, 12, 28)),
+        )
+    }
+
+    @Test
     fun `formatting does not depend on system locale`() {
         val original = Locale.getDefault()
         try {

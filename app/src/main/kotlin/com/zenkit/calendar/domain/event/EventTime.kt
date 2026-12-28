@@ -22,6 +22,9 @@ object EventTime {
     fun toLocalDate(millis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
         Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
 
+    fun toLocalTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalTime =
+        Instant.ofEpochMilli(millis).atZone(zone).toLocalTime()
+
     /** 新建日程的默认开始时间：今天取下一个整点（溢出到次日时退回今天 23:00），其他日期取 09:00。 */
     fun defaultStartMillis(
         date: LocalDate,
@@ -40,17 +43,33 @@ object EventTime {
     fun millisAt(date: LocalDate, time: LocalTime, zone: ZoneId = ZoneId.systemDefault()): Long =
         date.atTime(time).atZone(zone).toInstant().toEpochMilli()
 
-    fun overlapsDay(event: CalendarEvent, date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+    /** 时间段是否与 [date] 当天有交集。 */
+    fun overlapsDay(
+        startAt: Long,
+        endAt: Long,
+        date: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Boolean {
         val dayStart = dayStartMillis(date, zone)
         val dayEnd = dayEndMillis(date, zone)
-        return event.startAt < dayEnd && event.endAt > dayStart
+        return startAt < dayEnd && endAt > dayStart
     }
 
-    /** 事件覆盖的所有日期（跨天事件返回多个）。 */
-    fun coveredDates(event: CalendarEvent, zone: ZoneId = ZoneId.systemDefault()): List<LocalDate> {
-        val startDate = toLocalDate(event.startAt, zone)
+    fun overlapsDay(
+        event: CalendarEvent,
+        date: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Boolean = overlapsDay(event.startAt, event.endAt, date, zone)
+
+    /** 时间段覆盖的所有日期（跨天事件返回多个）。 */
+    fun coveredDates(
+        startAt: Long,
+        endAt: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<LocalDate> {
+        val startDate = toLocalDate(startAt, zone)
         // 结束时间正好落在 00:00 时，不把次日算作覆盖日期
-        val endExclusive = Instant.ofEpochMilli(event.endAt).atZone(zone).toLocalDateTime()
+        val endExclusive = Instant.ofEpochMilli(endAt).atZone(zone).toLocalDateTime()
         val lastInstant = if (endExclusive.toLocalTime() == LocalTime.MIDNIGHT) {
             endExclusive.minusNanos(1)
         } else {
@@ -66,6 +85,11 @@ object EventTime {
         }
         return dates
     }
+
+    fun coveredDates(
+        event: CalendarEvent,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<LocalDate> = coveredDates(event.startAt, event.endAt, zone)
 
     fun yearMonthOf(date: LocalDate): YearMonth = YearMonth.from(date)
 }
@@ -88,6 +112,17 @@ object EventText {
         return "${zdt.monthValue}月${zdt.dayOfMonth}日 ${formatTime(millis, zone)}"
     }
 
+    /** 不依赖系统 Locale 的日期文案：同年省略年份，跨年带年份。 */
+    fun formatDate(date: LocalDate, referenceYear: Int): String =
+        if (date.year == referenceYear) {
+            "${date.monthValue}月${date.dayOfMonth}日"
+        } else {
+            "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+        }
+
+    fun formatFullDate(date: LocalDate): String =
+        "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+
     fun formatDateTimeWithYear(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val zdt = Instant.ofEpochMilli(millis).atZone(zone)
         return "${zdt.year}年${zdt.monthValue}月${zdt.dayOfMonth}日 ${formatTime(millis, zone)}"
@@ -101,6 +136,28 @@ object EventText {
         } else {
             "${start.monthValue}月${start.dayOfMonth}日 ${formatTime(startAt, zone)} - " +
                 "${end.monthValue}月${end.dayOfMonth}日 ${formatTime(endAt, zone)}"
+        }
+    }
+
+    /** 全天日程文案：单日显示「全天」，跨日显示「M月d日 - M月d日 · 全天」。 */
+    fun formatAllDayRange(startAt: Long, endAt: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val startDate = EventTime.toLocalDate(startAt, zone)
+        val lastDate = EventTime.toLocalDate((endAt - 1L).coerceAtLeast(startAt), zone)
+        return if (lastDate == startDate) {
+            "全天"
+        } else {
+            "${startDate.monthValue}月${startDate.dayOfMonth}日 - ${lastDate.monthValue}月${lastDate.dayOfMonth}日 · 全天"
+        }
+    }
+
+    /** 周范围标题：周一 ~ 周日，跨年时带上年份。 */
+    fun formatWeekRange(weekStart: LocalDate): String {
+        val weekEnd = weekStart.plusDays(6)
+        return if (weekStart.year == weekEnd.year) {
+            "${weekStart.monthValue}月${weekStart.dayOfMonth}日 - ${weekEnd.monthValue}月${weekEnd.dayOfMonth}日"
+        } else {
+            "${weekStart.year}年${weekStart.monthValue}月${weekStart.dayOfMonth}日 - " +
+                "${weekEnd.year}年${weekEnd.monthValue}月${weekEnd.dayOfMonth}日"
         }
     }
 }

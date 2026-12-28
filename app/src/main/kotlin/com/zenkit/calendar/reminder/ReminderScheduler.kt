@@ -9,7 +9,11 @@ import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.ReminderPlanner
 
 interface ReminderScheduler {
-    fun schedule(event: CalendarEvent)
+    /**
+     * 为事件登记“下一条”提醒（多提醒、重复日程均只保留一个闹钟，触发后再顺延）。
+     * [afterMillis] >= 0 时以它作为时间基准（用于通知触发后顺延），否则取当前时间。
+     */
+    fun schedule(event: CalendarEvent, afterMillis: Long = -1L)
     fun cancel(eventId: Long)
 }
 
@@ -19,10 +23,12 @@ class AlarmReminderScheduler(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ReminderScheduler {
 
-    override fun schedule(event: CalendarEvent) {
+    override fun schedule(event: CalendarEvent, afterMillis: Long) {
         cancel(event.id)
-        val triggerAt = ReminderPlanner.triggerAtMillis(event) ?: return
-        if (triggerAt <= clock()) return
+        if (event.id <= 0L) return
+        val now = if (afterMillis >= 0L) afterMillis else clock()
+        val next = ReminderPlanner.nextReminder(event, now) ?: return
+        if (next.triggerAt <= now) return
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -31,15 +37,16 @@ class AlarmReminderScheduler(
                 action = CalendarNotifications.ACTION_REMIND
                 putExtra(CalendarNotifications.EXTRA_EVENT_ID, event.id)
                 putExtra(CalendarNotifications.EXTRA_EVENT_TITLE, event.title)
-                putExtra(CalendarNotifications.EXTRA_EVENT_START_AT, event.startAt)
+                putExtra(CalendarNotifications.EXTRA_EVENT_START_AT, next.occurrenceStartAt)
+                putExtra(CalendarNotifications.EXTRA_TRIGGER_AT, next.triggerAt)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
         if (canExact) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.triggerAt, pendingIntent)
         } else {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.triggerAt, pendingIntent)
         }
     }
 

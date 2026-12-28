@@ -20,6 +20,7 @@ object CalendarNotifications {
     const val EXTRA_EVENT_ID = "extra_event_id"
     const val EXTRA_EVENT_TITLE = "extra_event_title"
     const val EXTRA_EVENT_START_AT = "extra_event_start_at"
+    const val EXTRA_TRIGGER_AT = "extra_trigger_at"
     const val EXTRA_OPEN_AT = "extra_open_at"
 
     fun ensureChannel(context: Context) {
