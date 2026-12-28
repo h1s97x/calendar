@@ -8,11 +8,23 @@ import com.zenkit.calendar.domain.calendar.CalendarLabelResolver
 import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.MonthCell
 import com.zenkit.calendar.domain.calendar.MonthGrid
+import com.zenkit.calendar.domain.calendar.WeekGrid
+import com.zenkit.calendar.domain.calendar.YearGrid
+import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventRepository
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.EventValidationError
 import com.zenkit.calendar.domain.event.EventValidator
+import com.zenkit.calendar.domain.event.RecurrenceExpander
+import com.zenkit.calendar.domain.event.SearchQuery
+import com.zenkit.calendar.domain.todo.Todo
+import com.zenkit.calendar.domain.todo.TodoFilter
+import com.zenkit.calendar.domain.todo.TodoListRules
+import com.zenkit.calendar.domain.todo.TodoRepository
+import com.zenkit.calendar.domain.todo.TodoSort
+import com.zenkit.calendar.domain.todo.TodoValidator
 import com.zenkit.calendar.reminder.ReminderScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +33,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,44 +43,29 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 
-data class EventEditorState(
-    val eventId: Long? = null,
-    val title: String = "",
-    val startAt: Long,
-    val endAt: Long,
-    val note: String = "",
-    val reminderMinutes: Int? = null,
-    val errors: List<EventValidationError> = emptyList(),
-    val showDeleteConfirm: Boolean = false,
-) {
-    val isEditing: Boolean get() = eventId != null
-
-    fun toDraft(): CalendarEvent = CalendarEvent(
-        id = eventId ?: 0L,
-        title = title.trim(),
-        startAt = startAt,
-        endAt = endAt,
-        note = note.trim(),
-        reminderMinutes = reminderMinutes,
-    )
-}
-
-data class CalendarUiState(
+private data class CalendarState(
+    val viewMode: CalendarViewMode,
     val visibleMonth: YearMonth,
     val selectedDate: LocalDate,
     val today: LocalDate,
     val grid: List<MonthCell>,
+    val yearMonths: List<YearMonthGrid>,
     val labels: Map<LocalDate, DayLabel>,
     val selectedLabel: DayLabel,
     val lunarYearText: String,
     val lunarDetailText: String,
-    val eventsForSelectedDay: List<CalendarEvent>,
+    val selectedDayOccurrences: List<EventOccurrence>,
+    val allDayOccurrences: List<EventOccurrence>,
+    val timelineHours: List<DayTimelineHour>,
+    val weekDays: List<WeekDayUi>,
+    val weekAgenda: List<WeekAgendaDay>,
     val datesWithEvents: Set<LocalDate>,
-    val editor: EventEditorState?,
+    val weekStart: LocalDate,
 )
 
 class CalendarViewModel(
     private val eventRepository: EventRepository,
+    private val todoRepository: TodoRepository,
     private val labelResolver: CalendarLabelResolver,
     private val reminderScheduler: ReminderScheduler,
     private val zone: ZoneId = ZoneId.systemDefault(),
@@ -76,41 +75,143 @@ class CalendarViewModel(
     private val todayFlow = MutableStateFlow(now().toLocalDate())
     private val visibleMonth = MutableStateFlow(YearMonth.from(todayFlow.value))
     private val selectedDate = MutableStateFlow(todayFlow.value)
-    private val editor = MutableStateFlow<EventEditorState?>(null)
+    private val viewMode = MutableStateFlow(CalendarViewMode.MONTH)
+    private val bottomTab = MutableStateFlow(BottomTab.CALENDAR)
+    private val editor = MutableStateFlow<EditorState?>(null)
+    private val searchOpen = MutableStateFlow(false)
+    private val searchQuery = MutableStateFlow("")
+    private val todoFilter = MutableStateFlow(TodoFilter.ALL)
+    private val todoSort = MutableStateFlow(TodoSort.BY_TIME)
+    private val hideCompleted = MutableStateFlow(false)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val eventsInGrid: Flow<List<CalendarEvent>> = visibleMonth.flatMapLatest { month ->
-        val rangeStart = EventTime.dayStartMillis(MonthGrid.gridStart(month), zone)
-        val rangeEnd = EventTime.dayStartMillis(MonthGrid.gridEndExclusive(month), zone)
-        eventRepository.observeInRange(rangeStart, rangeEnd)
+    /** 农历/节气/节假日文字按月缓存，年视图一次要算 300+ 天，避免重复计算。 */
+    private val labelCache = HashMap<LocalDate, DayLabel>()
+
+    private fun labelOf(date: LocalDate): DayLabel =
+        labelCache.getOrPut(date) { labelResolver.dayLabelOf(date) }
+
+    private data class VisibleRange(val start: Long, val end: Long)
+
+    private data class OccurrencesPayload(
+        val mode: CalendarViewMode,
+        val occurrences: List<EventOccurrence>,
+    )
+
+    private fun visibleRange(mode: CalendarViewMode, month: YearMonth, selected: LocalDate): VisibleRange {
+        val (startDate, endDateExclusive) = when (mode) {
+            CalendarViewMode.MONTH -> MonthGrid.gridStart(month) to MonthGrid.gridEndExclusive(month)
+            CalendarViewMode.WEEK, CalendarViewMode.DAY -> WeekGrid.startOf(selected) to WeekGrid.endExclusive(selected)
+            CalendarViewMode.YEAR -> {
+                val year = month.year
+                MonthGrid.gridStart(YearMonth.of(year, 1)) to MonthGrid.gridEndExclusive(YearMonth.of(year, 12))
+            }
+        }
+        return VisibleRange(
+            start = EventTime.dayStartMillis(startDate, zone),
+            end = EventTime.dayStartMillis(endDateExclusive, zone),
+        )
     }
 
-    val uiState: StateFlow<CalendarUiState> = combine(
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val occurrencesFlow: Flow<OccurrencesPayload> =
+        combine(viewMode, visibleMonth, selectedDate) { mode, month, selected ->
+            Triple(mode, month, selected)
+        }.flatMapLatest { (mode, month, selected) ->
+            val range = visibleRange(mode, month, selected)
+            eventRepository.observeForRange(range.start, range.end).map { events ->
+                val occurrences = events
+                    .flatMap { RecurrenceExpander.occurrencesInRange(it, range.start, range.end, zone) }
+                    .sortedWith(occurrenceOrder)
+                OccurrencesPayload(mode, occurrences)
+            }
+        }
+
+    private val calendarFlow: Flow<CalendarState> = combine(
+        viewMode,
         visibleMonth,
         selectedDate,
         todayFlow,
-        eventsInGrid,
+        occurrencesFlow,
+    ) { mode, month, selected, today, payload ->
+        buildCalendarState(mode, month, selected, today, payload.occurrences)
+    }
+
+    private val todoFlow: Flow<TodoUiState> = combine(
+        todoRepository.observeAll(),
+        todoFilter,
+        todoSort,
+        hideCompleted,
+        todayFlow,
+    ) { todos, filter, sort, hide, today ->
+        val filtered = todos.filter { TodoListRules.matchesFilter(it, filter, today, hide) }
+        val sorted = TodoListRules.sort(filtered, sort, today)
+        val groups = if (sort == TodoSort.BY_TIME) {
+            TodoListRules.groupByDate(sorted, today).map { (group, list) -> TodoGroupUi(group, list) }
+        } else {
+            emptyList()
+        }
+        TodoUiState(
+            items = sorted,
+            groups = groups,
+            filter = filter,
+            sort = sort,
+            hideCompleted = hide,
+            totalCount = todos.size,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val searchFlow: Flow<SearchUiState> =
+        combine(searchOpen, searchQuery) { open, query -> open to query }
+            .flatMapLatest { (open, query) ->
+                when {
+                    !open -> flowOf(SearchUiState(open = false, query = query))
+                    !SearchQuery.isActive(query) -> flowOf(
+                        SearchUiState(open = true, query = query, searched = false),
+                    )
+                    else -> eventRepository.observeSearch(SearchQuery.likePattern(query)).map { results ->
+                        SearchUiState(open = true, query = query, results = results, searched = true)
+                    }
+                }
+            }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        calendarFlow,
+        todoFlow,
+        searchFlow,
         editor,
-    ) { month, selected, today, events, editorState ->
-        val grid = MonthGrid.build(month, today)
+        bottomTab,
+    ) { cal, todo, search, editorState, tab ->
         CalendarUiState(
-            visibleMonth = month,
-            selectedDate = selected,
-            today = today,
-            grid = grid,
-            labels = grid.associate { it.date to labelResolver.dayLabelOf(it.date) },
-            selectedLabel = labelResolver.dayLabelOf(selected),
-            lunarYearText = labelResolver.lunarYearOf(selected),
-            lunarDetailText = labelResolver.lunarDetailOf(selected),
-            eventsForSelectedDay = events.filter { EventTime.overlapsDay(it, selected, zone) },
-            datesWithEvents = events.flatMap { EventTime.coveredDates(it, zone) }.toSet(),
+            viewMode = cal.viewMode,
+            visibleMonth = cal.visibleMonth,
+            selectedDate = cal.selectedDate,
+            today = cal.today,
+            grid = cal.grid,
+            yearMonths = cal.yearMonths,
+            labels = cal.labels,
+            selectedLabel = cal.selectedLabel,
+            lunarYearText = cal.lunarYearText,
+            lunarDetailText = cal.lunarDetailText,
+            selectedDayOccurrences = cal.selectedDayOccurrences,
+            allDayOccurrences = cal.allDayOccurrences,
+            timelineHours = cal.timelineHours,
+            weekDays = cal.weekDays,
+            weekAgenda = cal.weekAgenda,
+            datesWithEvents = cal.datesWithEvents,
+            weekStart = cal.weekStart,
+            bottomTab = tab,
+            todo = todo,
             editor = editorState,
+            search = search,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = buildInitialState(),
     )
+
+    // ---------- 日历导航 ----------
 
     fun refreshToday() {
         val date = now().toLocalDate()
@@ -123,15 +224,36 @@ class CalendarViewModel(
         if (month != visibleMonth.value) visibleMonth.value = month
     }
 
-    fun showPreviousMonth() = shiftMonth(-1)
+    fun setViewMode(mode: CalendarViewMode) {
+        viewMode.value = mode
+    }
 
-    fun showNextMonth() = shiftMonth(1)
+    fun showPrevious() = shift(-1)
 
-    private fun shiftMonth(delta: Long) {
-        val target = visibleMonth.value.plusMonths(delta)
-        visibleMonth.value = target
-        val today = todayFlow.value
-        selectedDate.value = if (YearMonth.from(today) == target) today else target.atDay(1)
+    fun showNext() = shift(1)
+
+    private fun shift(delta: Long) {
+        when (viewMode.value) {
+            CalendarViewMode.MONTH -> {
+                val target = visibleMonth.value.plusMonths(delta)
+                visibleMonth.value = target
+                val today = todayFlow.value
+                selectedDate.value = if (YearMonth.from(today) == target) today else target.atDay(1)
+            }
+            CalendarViewMode.WEEK -> {
+                val target = selectedDate.value.plusWeeks(delta)
+                selectedDate.value = target
+                visibleMonth.value = YearMonth.from(target)
+            }
+            CalendarViewMode.DAY -> {
+                val target = selectedDate.value.plusDays(delta)
+                selectedDate.value = target
+                visibleMonth.value = YearMonth.from(target)
+            }
+            CalendarViewMode.YEAR -> {
+                visibleMonth.value = visibleMonth.value.plusYears(delta)
+            }
+        }
     }
 
     fun goToToday() {
@@ -141,56 +263,127 @@ class CalendarViewModel(
         selectedDate.value = today
     }
 
+    fun jumpToDate(date: LocalDate) {
+        selectDate(date)
+        if (viewMode.value == CalendarViewMode.YEAR) {
+            viewMode.value = CalendarViewMode.MONTH
+        }
+    }
+
+    /** 年视图点击某月标题：切到月视图并定位到该月。 */
+    fun openMonth(month: YearMonth) {
+        visibleMonth.value = month
+        val today = todayFlow.value
+        selectedDate.value = if (YearMonth.from(today) == month) today else month.atDay(1)
+        viewMode.value = CalendarViewMode.MONTH
+    }
+
+    // ---------- 底部导航 / 搜索 ----------
+
+    fun selectBottomTab(tab: BottomTab) {
+        bottomTab.value = tab
+    }
+
+    fun openSearch() {
+        searchQuery.value = ""
+        searchOpen.value = true
+    }
+
+    fun closeSearch() {
+        searchOpen.value = false
+        searchQuery.value = ""
+    }
+
+    fun updateSearchQuery(query: String) {
+        searchQuery.value = query
+    }
+
+    fun openSearchResult(event: CalendarEvent) {
+        editor.value = EditorState.forEvent(event)
+    }
+
+    // ---------- 编辑页 ----------
+
     fun newEvent() {
         val date = selectedDate.value
         val startAt = EventTime.defaultStartMillis(date, now(), zone)
-        editor.value = EventEditorState(
-            startAt = startAt,
-            endAt = startAt + EventTime.ONE_HOUR_MILLIS,
-        )
+        editor.value = EditorState.forNewEvent(startAt, startAt + EventTime.ONE_HOUR_MILLIS)
     }
 
     fun editEvent(event: CalendarEvent) {
-        editor.value = EventEditorState(
-            eventId = event.id,
-            title = event.title,
-            startAt = event.startAt,
-            endAt = event.endAt,
-            note = event.note,
-            reminderMinutes = event.reminderMinutes,
-        )
+        editor.value = EditorState.forEvent(event)
+    }
+
+    fun newTodo() {
+        editor.value = EditorState.forNewTodo(dueDate = todayFlow.value)
+    }
+
+    fun editTodo(todo: Todo) {
+        editor.value = EditorState.forTodo(todo)
+    }
+
+    /** 仅在新建时可切换「日程 / 待办」。 */
+    fun switchEditorKind(kind: EditorKind) {
+        editor.update { current ->
+            if (current == null || current.isEditing || current.kind == kind) return@update current
+            when (kind) {
+                EditorKind.EVENT -> {
+                    val startAt = EventTime.defaultStartMillis(selectedDate.value, now(), zone)
+                    current.copy(
+                        kind = EditorKind.EVENT,
+                        startAt = startAt,
+                        endAt = startAt + EventTime.ONE_HOUR_MILLIS,
+                        errors = emptySet(),
+                    )
+                }
+                EditorKind.TODO -> current.copy(
+                    kind = EditorKind.TODO,
+                    dueDate = todayFlow.value,
+                    errors = emptySet(),
+                )
+            }
+        }
     }
 
     fun closeEditor() {
         editor.value = null
     }
 
-    fun updateEditor(transform: (EventEditorState) -> EventEditorState) {
+    fun updateEditor(transform: (EditorState) -> EditorState) {
         editor.update { current ->
             if (current == null) return@update null
             val updated = transform(current)
-            val errors = if (current.errors.isEmpty()) emptyList() else validate(updated)
+            val errors = if (current.errors.isEmpty()) emptySet() else validateEditor(updated)
             updated.copy(errors = errors)
         }
     }
 
     fun saveEditor() {
         val current = editor.value ?: return
-        val draft = current.toDraft()
-        val errors = validate(current)
+        val errors = validateEditor(current)
         if (errors.isNotEmpty()) {
             editor.value = current.copy(errors = errors)
             return
         }
         viewModelScope.launch {
-            val savedId = eventRepository.save(draft)
-            val saved = draft.copy(id = savedId)
-            if (saved.reminderMinutes != null) {
-                reminderScheduler.schedule(saved)
-            } else {
-                reminderScheduler.cancel(savedId)
+            when (current.kind) {
+                EditorKind.EVENT -> {
+                    val draft = current.toEvent()
+                    val savedId = eventRepository.save(draft)
+                    val saved = draft.copy(id = savedId)
+                    reminderScheduler.schedule(saved)
+                    editor.value = null
+                }
+                EditorKind.TODO -> {
+                    val existing = current.id?.let { todoRepository.findById(it) }
+                    val draft = current.toTodo().copy(
+                        done = existing?.done ?: false,
+                        doneAt = existing?.doneAt,
+                    )
+                    todoRepository.save(draft)
+                    editor.value = null
+                }
             }
-            editor.value = null
         }
     }
 
@@ -204,35 +397,193 @@ class CalendarViewModel(
 
     fun confirmDelete() {
         val current = editor.value ?: return
-        val id = current.eventId
+        val id = current.id
+        val kind = current.kind
         editor.value = null
         if (id == null) return
         viewModelScope.launch {
-            eventRepository.delete(id)
-            reminderScheduler.cancel(id)
+            when (kind) {
+                EditorKind.EVENT -> {
+                    eventRepository.delete(id)
+                    reminderScheduler.cancel(id)
+                }
+                EditorKind.TODO -> todoRepository.delete(id)
+            }
         }
     }
 
-    private fun validate(state: EventEditorState): List<EventValidationError> =
-        EventValidator.validate(state.toDraft())
+    // ---------- 待办 ----------
 
-    private fun buildInitialState(): CalendarUiState {
-        val today = todayFlow.value
-        val month = visibleMonth.value
-        val selected = selectedDate.value
+    fun setTodoFilter(filter: TodoFilter) {
+        todoFilter.value = filter
+    }
+
+    fun setTodoSort(sort: TodoSort) {
+        todoSort.value = sort
+    }
+
+    fun toggleHideCompleted() {
+        hideCompleted.value = !hideCompleted.value
+    }
+
+    fun toggleTodoDone(todo: Todo) {
+        viewModelScope.launch {
+            val next = todo.copy(
+                done = !todo.done,
+                doneAt = if (!todo.done) System.currentTimeMillis() else null,
+            )
+            todoRepository.save(next)
+        }
+    }
+
+    // ---------- 内部 ----------
+
+    private val occurrenceOrder: Comparator<EventOccurrence> = compareBy(
+        { it.startAt },
+        { if (it.event.allDay) 0 else 1 },
+        { it.event.id },
+        { it.index },
+    )
+
+    private fun validateEditor(state: EditorState): Set<EditorFieldError> = when (state.kind) {
+        EditorKind.EVENT -> EventValidator.validate(state.toEvent(), zone).mapNotNull { error ->
+            when (error) {
+                EventValidationError.BLANK_TITLE -> EditorFieldError.TITLE_BLANK
+                EventValidationError.END_NOT_AFTER_START -> EditorFieldError.END_NOT_AFTER_START
+                EventValidationError.INVALID_REMINDER -> EditorFieldError.REMINDER_INVALID
+                EventValidationError.INVALID_RECURRENCE -> EditorFieldError.RECURRENCE_INVALID
+            }
+        }.toSet()
+        EditorKind.TODO -> if (TodoValidator.validate(state.toTodo()).isEmpty()) {
+            emptySet()
+        } else {
+            setOf(EditorFieldError.TITLE_BLANK)
+        }
+    }
+
+    private fun buildCalendarState(
+        mode: CalendarViewMode,
+        month: YearMonth,
+        selected: LocalDate,
+        today: LocalDate,
+        occurrences: List<EventOccurrence>,
+    ): CalendarState {
         val grid = MonthGrid.build(month, today)
-        return CalendarUiState(
+        val weekStart = WeekGrid.startOf(selected)
+        val weekDates = List(WeekGrid.DAYS) { weekStart.plusDays(it.toLong()) }
+        val yearMonths = if (mode == CalendarViewMode.YEAR) YearGrid.build(month.year, today) else emptyList()
+
+        val labelDates: Set<LocalDate> = when (mode) {
+            CalendarViewMode.MONTH -> grid.map { it.date }.toSet()
+            CalendarViewMode.WEEK, CalendarViewMode.DAY -> weekDates.toSet()
+            CalendarViewMode.YEAR -> yearMonths.flatMap { ym -> ym.cells.map { it.date } }.toSet()
+        }
+        val labels = labelDates.associateWith { labelOf(it) }
+
+        val datesWithEvents = HashSet<LocalDate>()
+        for (occurrence in occurrences) {
+            datesWithEvents += EventTime.coveredDates(occurrence.startAt, occurrence.endAt, zone)
+        }
+
+        val selectedOccurrences = occurrences
+            .filter { EventTime.overlapsDay(it.startAt, it.endAt, selected, zone) }
+            .sortedWith(occurrenceOrder)
+        val allDayOccurrences = selectedOccurrences.filter { it.event.allDay }
+        val timelineHours = if (mode == CalendarViewMode.DAY) {
+            val dayStart = EventTime.dayStartMillis(selected, zone)
+            val byHour = selectedOccurrences
+                .filter { !it.event.allDay }
+                .groupBy { occurrence ->
+                    val clampedStart = maxOf(occurrence.startAt, dayStart)
+                    EventTime.toLocalTime(clampedStart, zone).hour
+                }
+            (0..23).map { hour -> DayTimelineHour(hour, byHour[hour].orEmpty()) }
+        } else {
+            emptyList()
+        }
+
+        val needWeek = mode == CalendarViewMode.WEEK || mode == CalendarViewMode.DAY
+        val weekDays = if (needWeek) {
+            weekDates.map { date ->
+                WeekDayUi(
+                    date = date,
+                    isToday = date == today,
+                    isSelected = date == selected,
+                    hasEvents = date in datesWithEvents,
+                    label = labels[date] ?: labelOf(date),
+                )
+            }
+        } else {
+            emptyList()
+        }
+        val weekAgenda = if (needWeek) {
+            weekDates.map { date ->
+                WeekAgendaDay(
+                    date = date,
+                    isToday = date == today,
+                    isSelected = date == selected,
+                    label = labels[date] ?: labelOf(date),
+                    occurrences = occurrences
+                        .filter { EventTime.overlapsDay(it.startAt, it.endAt, date, zone) }
+                        .sortedWith(occurrenceOrder),
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        val subtitleDate = if (mode == CalendarViewMode.YEAR) month.atDay(1) else selected
+        return CalendarState(
+            viewMode = mode,
             visibleMonth = month,
             selectedDate = selected,
             today = today,
             grid = grid,
-            labels = grid.associate { it.date to labelResolver.dayLabelOf(it.date) },
-            selectedLabel = labelResolver.dayLabelOf(selected),
-            lunarYearText = labelResolver.lunarYearOf(selected),
+            yearMonths = yearMonths,
+            labels = labels,
+            selectedLabel = labelOf(selected),
+            lunarYearText = labelResolver.lunarYearOf(subtitleDate),
             lunarDetailText = labelResolver.lunarDetailOf(selected),
-            eventsForSelectedDay = emptyList(),
-            datesWithEvents = emptySet(),
+            selectedDayOccurrences = selectedOccurrences,
+            allDayOccurrences = allDayOccurrences,
+            timelineHours = timelineHours,
+            weekDays = weekDays,
+            weekAgenda = weekAgenda,
+            datesWithEvents = datesWithEvents,
+            weekStart = weekStart,
+        )
+    }
+
+    private fun buildInitialState(): CalendarUiState {
+        val cal = buildCalendarState(
+            mode = viewMode.value,
+            month = visibleMonth.value,
+            selected = selectedDate.value,
+            today = todayFlow.value,
+            occurrences = emptyList(),
+        )
+        return CalendarUiState(
+            viewMode = cal.viewMode,
+            visibleMonth = cal.visibleMonth,
+            selectedDate = cal.selectedDate,
+            today = cal.today,
+            grid = cal.grid,
+            yearMonths = cal.yearMonths,
+            labels = cal.labels,
+            selectedLabel = cal.selectedLabel,
+            lunarYearText = cal.lunarYearText,
+            lunarDetailText = cal.lunarDetailText,
+            selectedDayOccurrences = cal.selectedDayOccurrences,
+            allDayOccurrences = cal.allDayOccurrences,
+            timelineHours = cal.timelineHours,
+            weekDays = cal.weekDays,
+            weekAgenda = cal.weekAgenda,
+            datesWithEvents = cal.datesWithEvents,
+            weekStart = cal.weekStart,
+            bottomTab = bottomTab.value,
+            todo = TodoUiState(),
             editor = null,
+            search = SearchUiState(),
         )
     }
 
@@ -242,6 +593,7 @@ class CalendarViewModel(
             if (modelClass.isAssignableFrom(CalendarViewModel::class.java)) {
                 return CalendarViewModel(
                     eventRepository = app.eventRepository,
+                    todoRepository = app.todoRepository,
                     labelResolver = app.labelResolver,
                     reminderScheduler = app.reminderScheduler,
                 ) as T

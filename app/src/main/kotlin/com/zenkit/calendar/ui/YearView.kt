@@ -1,0 +1,180 @@
+package com.zenkit.calendar.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zenkit.calendar.R
+import com.zenkit.calendar.domain.calendar.DayLabel
+import com.zenkit.calendar.domain.calendar.MonthCell
+import com.zenkit.common.designsystem.ZenKitShapes
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** 年视图里单个迷你月历卡片：点击标题进入该月月视图，点击日期进入该日月视图。 */
+@Composable
+internal fun MiniMonthCard(
+    yearMonth: YearMonth,
+    cells: List<MonthCell>,
+    labels: Map<LocalDate, DayLabel>,
+    datesWithEvents: Set<LocalDate>,
+    selectedDate: LocalDate,
+    onSelectMonth: () -> Unit,
+    onSelectDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val weekdays = stringArrayResource(R.array.weekday_short)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val dayColors = rememberDayColors()
+
+    Surface(
+        modifier = modifier,
+        shape = ZenKitShapes.Card,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onSelectMonth)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.month_mini_title, yearMonth.monthValue),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = onSurface,
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                weekdays.forEachIndexed { index, name ->
+                    Text(
+                        text = name,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        color = if (index >= 5) dayColors.weekend else onSurface.copy(alpha = 0.45f),
+                    )
+                }
+            }
+            cells.chunked(7).forEach { week ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    week.forEach { cell ->
+                        MiniDayCell(
+                            cell = cell,
+                            label = labels[cell.date],
+                            isSelected = cell.date == selectedDate,
+                            hasEvents = cell.date in datesWithEvents,
+                            dayColors = dayColors,
+                            primary = primary,
+                            onPrimary = onPrimary,
+                            onSurface = onSurface,
+                            onClick = { onSelectDate(cell.date) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniDayCell(
+    cell: MonthCell,
+    label: DayLabel?,
+    isSelected: Boolean,
+    hasEvents: Boolean,
+    dayColors: DayColors,
+    primary: Color,
+    onPrimary: Color,
+    onSurface: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isWeekend = cell.date.dayOfWeek.value >= 6
+    val numberColor = when {
+        !cell.inCurrentMonth -> onSurface.copy(alpha = 0.22f)
+        cell.isToday -> onPrimary
+        isSelected -> primary
+        isWeekend -> dayColors.weekend
+        else -> onSurface.copy(alpha = 0.85f)
+    }
+    val lunarColor = when {
+        !cell.inCurrentMonth -> onSurface.copy(alpha = 0.18f)
+        isSelected -> primary
+        label?.isFestival == true || label?.isSolarTerm == true -> primary
+        else -> onSurface.copy(alpha = 0.45f)
+    }
+    Column(
+        modifier = modifier
+            .height(25.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isSelected) primary.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .clip(CircleShape)
+                .background(if (cell.isToday && cell.inCurrentMonth) primary else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = cell.date.dayOfMonth.toString(),
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                fontWeight = if (cell.isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = numberColor,
+                maxLines = 1,
+            )
+        }
+        if (cell.inCurrentMonth) {
+            Text(
+                text = label?.lunarText.orEmpty(),
+                fontSize = 7.sp,
+                lineHeight = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                color = lunarColor,
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(3.dp)
+                    .background(
+                        color = if (hasEvents) (if (isSelected) onPrimary else primary) else Color.Transparent,
+                        shape = CircleShape,
+                    ),
+            )
+        }
+    }
+}

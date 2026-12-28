@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,9 +20,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.reminder.CalendarNotifications
+import com.zenkit.calendar.ui.BottomTab
+import com.zenkit.calendar.ui.BottomTabBar
 import com.zenkit.calendar.ui.CalendarScreen
 import com.zenkit.calendar.ui.CalendarViewModel
-import com.zenkit.calendar.ui.EventEditorScreen
+import com.zenkit.calendar.ui.EditorScreen
+import com.zenkit.calendar.ui.SearchScreen
+import com.zenkit.calendar.ui.TodoScreen
 import com.zenkit.common.designsystem.ZenKitTheme
 
 class MainActivity : ComponentActivity() {
@@ -51,31 +57,66 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val editor = state.editor
-                    if (editor != null) {
-                        EventEditorScreen(
+                    when {
+                        editor != null -> EditorScreen(
                             state = editor,
                             today = state.today,
                             onClose = viewModel::closeEditor,
                             onUpdate = viewModel::updateEditor,
                             onSave = {
-                                if (editor.reminderMinutes != null) requestNotificationPermission()
+                                if (editor.isEvent && editor.reminders.isNotEmpty()) {
+                                    requestNotificationPermission()
+                                }
                                 viewModel.saveEditor()
                             },
+                            onSwitchKind = viewModel::switchEditorKind,
                             onRequestDelete = viewModel::requestDelete,
                             onCancelDelete = viewModel::cancelDelete,
                             onConfirmDelete = viewModel::confirmDelete,
                             onReminderEnabled = requestNotificationPermission,
                         )
-                    } else {
-                        CalendarScreen(
-                            state = state,
-                            onSelectDate = viewModel::selectDate,
-                            onPreviousMonth = viewModel::showPreviousMonth,
-                            onNextMonth = viewModel::showNextMonth,
-                            onToday = viewModel::goToToday,
-                            onNewEvent = viewModel::newEvent,
-                            onEditEvent = viewModel::editEvent,
+
+                        state.search.open -> SearchScreen(
+                            state = state.search,
+                            onClose = viewModel::closeSearch,
+                            onQueryChange = viewModel::updateSearchQuery,
+                            onOpenResult = viewModel::openSearchResult,
                         )
+
+                        else -> Column(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                when (state.bottomTab) {
+                                    BottomTab.CALENDAR -> CalendarScreen(
+                                        state = state,
+                                        onSelectDate = viewModel::selectDate,
+                                        onSelectMonth = viewModel::openMonth,
+                                        onSetViewMode = viewModel::setViewMode,
+                                        onPrevious = viewModel::showPrevious,
+                                        onNext = viewModel::showNext,
+                                        onToday = viewModel::goToToday,
+                                        onJumpToDate = viewModel::jumpToDate,
+                                        onOpenSearch = viewModel::openSearch,
+                                        onNewEvent = viewModel::newEvent,
+                                        onEditEvent = viewModel::editEvent,
+                                    )
+
+                                    BottomTab.TODO -> TodoScreen(
+                                        state = state.todo,
+                                        today = state.today,
+                                        onSetFilter = viewModel::setTodoFilter,
+                                        onSetSort = viewModel::setTodoSort,
+                                        onToggleHideCompleted = viewModel::toggleHideCompleted,
+                                        onToggleDone = viewModel::toggleTodoDone,
+                                        onNewTodo = viewModel::newTodo,
+                                        onEditTodo = viewModel::editTodo,
+                                    )
+                                }
+                            }
+                            BottomTabBar(
+                                selected = state.bottomTab,
+                                onSelect = viewModel::selectBottomTab,
+                            )
+                        }
                     }
                 }
             }

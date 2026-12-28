@@ -6,9 +6,20 @@
     <string name="action_save">保存</string>
     <string name="action_delete">删除</string>
     <string name="action_today">今天</string>
-    <string name="action_previous_month">上个月</string>
-    <string name="action_next_month">下个月</string>
+    <string name="action_previous">上一个</string>
+    <string name="action_next">下一个</string>
+    <string name="action_jump">跳转</string>
+    <string name="action_search">搜索</string>
     <string name="action_new_event">新建</string>
+
+    <!-- 底部导航与视图切换 -->
+    <string name="tab_calendar">日历</string>
+    <string name="tab_todo">待办</string>
+    <string name="view_month">月</string>
+    <string name="view_week">周</string>
+    <string name="view_day">日</string>
+    <string name="view_year">年</string>
+    <string name="year_title">%1$d年</string>
 
     <!-- 月视图 -->
     <string name="month_title">%1$d年%2$d月</string>
@@ -36,16 +47,27 @@
         <item>星期日</item>
     </string-array>
 
-    <!-- 当日日程列表 -->
+    <!-- 当日 / 周 / 日视图 -->
     <string name="events_empty">当天没有日程</string>
     <string name="events_empty_hint">点击右下角「新建」添加日程</string>
+    <string name="timeline_all_day">全天</string>
+    <string name="month_mini_title">%1$d月</string>
+    <string name="week_no_events">本周没有日程</string>
+    <string name="week_no_events_hint">点击右下角「新建」添加日程</string>
+    <string name="week_day_empty">暂无日程</string>
 
     <!-- 日程编辑 -->
     <string name="new_event_title">新建日程</string>
     <string name="edit_event_title">编辑日程</string>
+    <string name="new_todo_title">新建待办</string>
+    <string name="edit_todo_title">编辑待办</string>
+    <string name="editor_kind_event">日程</string>
+    <string name="editor_kind_todo">待办</string>
     <string name="event_title_label">标题</string>
     <string name="event_title_hint">请输入日程标题</string>
+    <string name="todo_title_hint">请输入待办标题</string>
     <string name="event_time_label">时间</string>
+    <string name="event_all_day">全天</string>
     <string name="event_start_label">开始</string>
     <string name="event_end_label">结束</string>
     <string name="event_pick_date_title">选择日期</string>
@@ -53,21 +75,106 @@
     <string name="event_note_label">备注</string>
     <string name="event_note_hint">添加备注（可选）</string>
     <string name="event_reminder_label">提醒</string>
+    <string name="event_reminder_hint">可多选</string>
+    <string name="event_repeat_label">重复</string>
+    <string name="event_category_label">分类</string>
+    <string name="event_location_label">地点</string>
+    <string name="event_location_hint">添加地点（可选）</string>
     <string name="event_delete">删除日程</string>
+    <string name="event_repeat_edit_hint">修改重复日程将应用于整个系列</string>
+
+    <string name="repeat_none">不重复</string>
+    <string name="repeat_daily">每天</string>
+    <string name="repeat_weekly">每周</string>
+    <string name="repeat_monthly">每月</string>
+    <string name="repeat_yearly">每年</string>
+    <string name="repeat_custom">自定义</string>
+    <string name="repeat_every_label">每</string>
+    <string name="repeat_every_n">每%1$d%2$s</string>
+    <string name="repeat_until_summary">%1$s（至%2$s）</string>
+    <string name="repeat_unit_day">天</string>
+    <string name="repeat_unit_week">周</string>
+    <string name="repeat_unit_month">月</string>
+    <string name="repeat_unit_year">年</string>
+    <string name="repeat_interval_minus">减少重复间隔</string>
+    <string name="repeat_interval_plus">增加重复间隔</string>
+    <string name="repeat_until_label">结束</string>
+    <string name="repeat_until_forever">永久</string>
+    <string name="repeat_until_pick">选择日期</string>
+
+    <string name="category_default">默认</string>
+    <string name="category_work">工作</string>
+    <string name="category_life">生活</string>
+    <string name="category_study">学习</string>
+    <string name="category_important">重要</string>
+    <string name="category_other">其他</string>
 
     <string name="reminder_none">不提醒</string>
     <string name="reminder_at_start">准时提醒</string>
     <string name="reminder_minutes_before">提前 %1$d 分钟</string>
     <string name="reminder_one_hour">提前 1 小时</string>
     <string name="reminder_one_day">提前 1 天</string>
+    <string name="event_meta_repeat">重复：%1$s</string>
+    <string name="event_meta_location">地点：%1$s</string>
+    <string name="event_meta_reminder">提醒：%1$s</string>
 
+    <!-- 待办 -->
+    <string name="todo_due_label">截止日期</string>
+    <string name="todo_no_due">无截止日期</string>
+    <string name="todo_quick_today">今天</string>
+    <string name="todo_quick_tomorrow">明天</string>
+    <string name="todo_quick_clear">清除</string>
+    <string name="todo_priority_label">优先级</string>
+    <string name="priority_none">无</string>
+    <string name="priority_low">低</string>
+    <string name="priority_medium">中</string>
+    <string name="priority_high">高</string>
+    <string name="todo_delete">删除待办</string>
+    <string name="todo_filter_all">全部</string>
+    <string name="todo_filter_active">进行中</string>
+    <string name="todo_filter_overdue">已过期</string>
+    <string name="todo_filter_today">今天</string>
+    <string name="todo_filter_next7">最近7天</string>
+    <string name="todo_sort_time">按时间</string>
+    <string name="todo_sort_priority">按优先级</string>
+    <string name="todo_hide_completed">隐藏已完成</string>
+    <string name="todo_empty">暂无待办</string>
+    <string name="todo_empty_hint">点击右下角「新建」添加待办</string>
+    <string name="todo_empty_filtered">当前筛选条件下没有待办</string>
+    <string name="todo_group_overdue">已过期</string>
+    <string name="todo_group_today">今天</string>
+    <string name="todo_group_tomorrow">明天</string>
+    <string name="todo_group_later">以后</string>
+    <string name="todo_group_no_date">无截止日期</string>
+    <string name="todo_group_completed">已完成</string>
+    <string name="todo_due_today">今天截止</string>
+    <string name="todo_due_tomorrow">明天截止</string>
+    <string name="todo_due_overdue">已过期</string>
+    <string name="todo_done">已完成</string>
+    <string name="todo_toggle_done">切换完成状态</string>
+    <string name="todo_priority_tag">%1$s优先级</string>
+
+    <!-- 删除确认 -->
     <string name="delete_dialog_title">删除日程</string>
     <string name="delete_dialog_message">确定要删除「%1$s」吗？此操作无法撤销。</string>
     <string name="delete_dialog_unnamed">该日程</string>
+    <string name="delete_dialog_todo_title">删除待办</string>
+    <string name="delete_dialog_todo_message">确定要删除待办「%1$s」吗？此操作无法撤销。</string>
+    <string name="delete_dialog_todo_unnamed">该待办</string>
 
+    <!-- 搜索 -->
+    <string name="search_title">搜索日程</string>
+    <string name="search_hint">搜索标题、备注或地点</string>
+    <string name="search_prompt">输入关键字搜索日程（标题、备注、地点）</string>
+    <string name="search_empty">没有找到匹配的日程</string>
+    <string name="search_result_count">共 %1$d 条结果</string>
+
+    <!-- 输入校验 -->
     <string name="error_title_blank">请输入日程标题</string>
+    <string name="error_title_blank_todo">请输入待办标题</string>
     <string name="error_end_not_after_start">结束时间必须晚于开始时间</string>
     <string name="error_invalid_reminder">提醒时间设置无效</string>
+    <string name="error_invalid_recurrence">重复规则无效：间隔需大于 0，结束日期不能早于开始日期</string>
 
     <!-- 通知 -->
     <string name="notification_channel_name">日程提醒</string>

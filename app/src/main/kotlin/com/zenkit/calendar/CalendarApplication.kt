@@ -2,12 +2,14 @@ package com.zenkit.calendar
 
 import android.app.Application
 import com.zenkit.calendar.data.RoomEventRepository
+import com.zenkit.calendar.data.RoomTodoRepository
 import com.zenkit.calendar.data.holiday.HolidayStore
 import com.zenkit.calendar.data.local.CalendarDatabase
 import com.zenkit.calendar.domain.calendar.CalendarLabelResolver
 import com.zenkit.calendar.domain.event.EventRepository
 import com.zenkit.calendar.domain.lunar.LunarJavaProvider
 import com.zenkit.calendar.domain.lunar.LunarProvider
+import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.reminder.AlarmReminderScheduler
 import com.zenkit.calendar.reminder.CalendarNotifications
 import com.zenkit.calendar.reminder.ReminderScheduler
@@ -21,6 +23,7 @@ class CalendarApplication : Application() {
         CalendarLabelResolver(lunarProvider, holidayStore.repository)
     }
     val eventRepository: EventRepository by lazy { RoomEventRepository(database.eventDao()) }
+    val todoRepository: TodoRepository by lazy { RoomTodoRepository(database.todoDao()) }
     val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(this) }
 
     override fun onCreate() {
