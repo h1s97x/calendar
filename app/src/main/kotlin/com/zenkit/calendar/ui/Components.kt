@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -461,11 +462,15 @@ internal fun priorityLabel(priority: TodoPriority): String = stringResource(
     },
 )
 
-internal fun priorityColor(priority: TodoPriority): Color = when (priority) {
-    TodoPriority.NONE -> Color(0xFF8A8C93)
-    TodoPriority.LOW -> Color(0xFF3B82F6)
-    TodoPriority.MEDIUM -> Color(0xFFF59E0B)
-    TodoPriority.HIGH -> Color(0xFFEF4444)
+@Composable
+internal fun priorityColor(priority: TodoPriority): Color {
+    val base = when (priority) {
+        TodoPriority.NONE -> Color(0xFF8A8C93)
+        TodoPriority.LOW -> Color(0xFF3B82F6)
+        TodoPriority.MEDIUM -> Color(0xFFF59E0B)
+        TodoPriority.HIGH -> Color(0xFFEF4444)
+    }
+    return if (rememberDarkTheme()) lerp(base, Color.White, 0.22f) else base
 }
 
 @Composable

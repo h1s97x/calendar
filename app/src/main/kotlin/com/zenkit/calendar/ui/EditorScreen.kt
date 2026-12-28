@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -938,7 +939,12 @@ private fun CategoryChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = eventAccent(category.colorArgb)
-    val selectedContent = if (category == EventCategory.DEFAULT) scheme.onPrimary else Color.White
+    // 亮色下彩色底配白字；暗色下强调色已整体提亮，亮色底（如琥珀、绿）也改用深色字，保证对比度。
+    val selectedContent = when {
+        category == EventCategory.DEFAULT -> scheme.onPrimary
+        rememberDarkTheme() || accent.luminance() > 0.36f -> Color(0xFF15161A)
+        else -> Color.White
+    }
     Row(
         modifier = Modifier
             .tappable(
@@ -976,6 +982,7 @@ private fun PriorityChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = priorityColor(priority)
+    val selectedContent = if (rememberDarkTheme() || accent.luminance() > 0.36f) Color(0xFF15161A) else Color.White
     Row(
         modifier = Modifier
             .tappable(
@@ -1000,7 +1007,7 @@ private fun PriorityChip(
             fontSize = 13.sp,
             lineHeight = 17.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) Color.White else scheme.onSurface.copy(alpha = 0.82f),
+            color = if (selected) selectedContent else scheme.onSurface.copy(alpha = 0.82f),
         )
     }
 }
