@@ -621,38 +621,42 @@ private fun SelectedDayHeader(
     val weekday = weekdays[date.dayOfWeek.value - 1]
     val scheme = MaterialTheme.colorScheme
     val dayColors = rememberDayColors()
+    val holidayName = label?.holidayName
     Column(modifier = modifier.fillMaxWidth()) {
-        if (showDate) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(
-                    R.string.date_with_weekday,
-                    date.monthValue,
-                    date.dayOfMonth,
-                    weekday,
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                color = scheme.onBackground,
-            )
-            val holidayName = label?.holidayName
-            if (label != null && holidayName != null) {
-                Spacer(modifier = Modifier.width(8.dp))
-                val badgeText = when (label.badge) {
-                    HolidayBadge.REST -> stringResource(R.string.badge_rest)
-                    HolidayBadge.WORKDAY -> stringResource(R.string.badge_workday)
-                    null -> null
+        if (showDate || holidayName != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showDate) {
+                    Text(
+                        text = stringResource(
+                            R.string.date_with_weekday,
+                            date.monthValue,
+                            date.dayOfMonth,
+                            weekday,
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onBackground,
+                    )
                 }
-                val badgeColor = if (label.badge == HolidayBadge.WORKDAY) dayColors.workday else dayColors.rest
-                Text(
-                    text = if (badgeText != null) "$holidayName · $badgeText" else holidayName,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    modifier = Modifier
-                        .clip(CalendarShapes.Pill)
-                        .background(badgeColor)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                if (label != null && holidayName != null) {
+                    if (showDate) Spacer(modifier = Modifier.width(8.dp))
+                    val badgeText = when (label.badge) {
+                        HolidayBadge.REST -> stringResource(R.string.badge_rest)
+                        HolidayBadge.WORKDAY -> stringResource(R.string.badge_workday)
+                        null -> null
+                    }
+                    val badgeColor = if (label.badge == HolidayBadge.WORKDAY) dayColors.workday else dayColors.rest
+                    Text(
+                        text = if (badgeText != null) "$holidayName · $badgeText" else holidayName,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(CalendarShapes.Pill)
+                            .background(badgeColor)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
         if (lunarDetail.isNotBlank()) {
