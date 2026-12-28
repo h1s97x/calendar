@@ -6,11 +6,11 @@ import java.time.ZoneId
 
 /** 日程分类，同时决定日程的颜色标识。 */
 enum class EventCategory(val colorArgb: Long) {
-    DEFAULT(0xFFFE8B28),
+    DEFAULT(0xFFF0555C),
     WORK(0xFF3B82F6),
     LIFE(0xFF22C55E),
     STUDY(0xFF8B5CF6),
-    IMPORTANT(0xFFEF4444),
+    IMPORTANT(0xFFF59E0B),
     OTHER(0xFF6B7280),
 }
 

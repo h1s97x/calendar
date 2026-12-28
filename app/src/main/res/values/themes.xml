@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ZenKitCalendar" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- 启动窗口底色与浅色主题背景一致，避免冷启动白闪。 -->
+    <style name="Theme.ZenKitCalendar" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F3F5</item>
+    </style>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色模式启动窗口底色，与深色主题背景一致。 -->
+    <style name="Theme.ZenKitCalendar" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101013</item>
+    </style>
+</resources>
