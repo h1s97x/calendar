@@ -1,8 +1,10 @@
 package com.zenkit.calendar.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,22 +15,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -42,7 +47,6 @@ import com.zenkit.calendar.domain.todo.TodoDateGroup
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoPriority
 import com.zenkit.calendar.domain.todo.TodoSort
-import com.zenkit.common.designsystem.ZenKitShapes
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,165 +61,222 @@ fun TodoScreen(
     onNewTodo: () -> Unit,
     onEditTodo: (Todo) -> Unit,
 ) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val onBackground = MaterialTheme.colorScheme.onBackground
+    val scheme = MaterialTheme.colorScheme
+    val filterLabels = TodoFilter.entries.map { filter ->
+        stringResource(
+            when (filter) {
+                TodoFilter.ALL -> R.string.todo_filter_all
+                TodoFilter.ACTIVE -> R.string.todo_filter_active
+                TodoFilter.OVERDUE -> R.string.todo_filter_overdue
+                TodoFilter.TODAY -> R.string.todo_filter_today
+                TodoFilter.NEXT_7_DAYS -> R.string.todo_filter_next7
+            },
+        )
+    }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewTodo,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = {
-                    Text(
-                        text = "+",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.action_new_event),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
         ) {
-            item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
                 Text(
                     text = stringResource(R.string.tab_todo),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = onBackground,
-                    modifier = Modifier.padding(top = 8.dp),
+                    color = scheme.onBackground,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.todo_total_count, state.totalCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            item {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TodoFilter.entries.forEach { filter ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "todo-filters") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TodoFilter.entries.forEachIndexed { index, filter ->
+                            SelectChip(
+                                text = filterLabels.getOrElse(index) { "" },
+                                selected = state.filter == filter,
+                                onClick = { onSetFilter(filter) },
+                            )
+                        }
+                    }
+                }
+                item(key = "todo-sort") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         SelectChip(
-                            text = stringResource(
-                                when (filter) {
-                                    TodoFilter.ALL -> R.string.todo_filter_all
-                                    TodoFilter.ACTIVE -> R.string.todo_filter_active
-                                    TodoFilter.OVERDUE -> R.string.todo_filter_overdue
-                                    TodoFilter.TODAY -> R.string.todo_filter_today
-                                    TodoFilter.NEXT_7_DAYS -> R.string.todo_filter_next7
-                                },
-                            ),
-                            selected = state.filter == filter,
-                            onClick = { onSetFilter(filter) },
+                            text = stringResource(R.string.todo_sort_time),
+                            selected = state.sort == TodoSort.BY_TIME,
+                            onClick = { onSetSort(TodoSort.BY_TIME) },
+                        )
+                        SelectChip(
+                            text = stringResource(R.string.todo_sort_priority),
+                            selected = state.sort == TodoSort.BY_PRIORITY,
+                            onClick = { onSetSort(TodoSort.BY_PRIORITY) },
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        HideCompletedToggle(
+                            hidden = state.hideCompleted,
+                            onClick = onToggleHideCompleted,
                         )
                     }
                 }
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SelectChip(
-                        text = stringResource(R.string.todo_sort_time),
-                        selected = state.sort == TodoSort.BY_TIME,
-                        onClick = { onSetSort(TodoSort.BY_TIME) },
-                    )
-                    SelectChip(
-                        text = stringResource(R.string.todo_sort_priority),
-                        selected = state.sort == TodoSort.BY_PRIORITY,
-                        onClick = { onSetSort(TodoSort.BY_PRIORITY) },
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Row(
-                        modifier = Modifier
-                            .clip(ZenKitShapes.Pill)
-                            .clickable(onClick = onToggleHideCompleted)
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val primary = MaterialTheme.colorScheme.primary
-                        val onPrimary = MaterialTheme.colorScheme.onPrimary
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (state.hideCompleted) primary else Color.Transparent)
-                                .border(
-                                    width = if (state.hideCompleted) 0.dp else 1.5.dp,
-                                    color = if (state.hideCompleted) primary else onSurface.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(4.dp),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (state.hideCompleted) {
-                                Text(
-                                    text = "✓",
-                                    fontSize = 11.sp,
-                                    lineHeight = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = onPrimary,
+
+                when {
+                    state.items.isEmpty() -> {
+                        item(key = "todo-empty") {
+                            if (state.totalCount > 0) {
+                                EmptyState(
+                                    icon = CalendarIcons.Todo,
+                                    title = stringResource(R.string.todo_empty_filtered),
+                                )
+                            } else {
+                                EmptyState(
+                                    icon = CalendarIcons.Todo,
+                                    title = stringResource(R.string.todo_empty),
+                                    hint = stringResource(R.string.todo_empty_hint),
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(R.string.todo_hide_completed),
-                            fontSize = 12.sp,
-                            color = if (state.hideCompleted) primary else onSurface.copy(alpha = 0.65f),
-                        )
                     }
-                }
-            }
 
-            when {
-                state.items.isEmpty() -> {
-                    item {
-                        EmptyTodoState(hasAnyTodo = state.totalCount > 0)
-                    }
-                }
-                state.sort == TodoSort.BY_TIME -> {
-                    state.groups.forEach { group ->
-                        item(key = "todo-group-${group.group.name}") {
-                            TodoGroupHeader(group.group)
+                    state.sort == TodoSort.BY_TIME -> {
+                        state.groups.forEach { group ->
+                            item(key = "todo-group-${group.group.name}") {
+                                TodoGroupHeader(group.group)
+                            }
+                            items(items = group.todos, key = { it.id }) { todo ->
+                                TodoRow(
+                                    todo = todo,
+                                    today = today,
+                                    onToggleDone = { onToggleDone(todo) },
+                                    onClick = { onEditTodo(todo) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
-                        items(items = group.todos, key = { it.id }) { todo ->
+                    }
+
+                    else -> {
+                        items(items = state.items, key = { it.id }) { todo ->
                             TodoRow(
                                 todo = todo,
                                 today = today,
                                 onToggleDone = { onToggleDone(todo) },
                                 onClick = { onEditTodo(todo) },
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
                 }
-                else -> {
-                    items(items = state.items, key = { it.id }) { todo ->
-                        TodoRow(
-                            todo = todo,
-                            today = today,
-                            onToggleDone = { onToggleDone(todo) },
-                            onClick = { onEditTodo(todo) },
-                        )
-                    }
-                }
             }
         }
+        NewFab(
+            onClick = onNewTodo,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun HideCompletedToggle(
+    hidden: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (hidden) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        animationSpec = tween(200),
+        label = "hideToggleBg",
+    )
+    val boxColor by animateColorAsState(
+        targetValue = if (hidden) scheme.primary else Color.Transparent,
+        animationSpec = tween(200),
+        label = "hideToggleBox",
+    )
+    val ringColor by animateColorAsState(
+        targetValue = if (hidden) scheme.primary else scheme.outline,
+        animationSpec = tween(200),
+        label = "hideToggleRing",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (hidden) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        animationSpec = tween(200),
+        label = "hideToggleText",
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (hidden) 1f else 0f,
+        animationSpec = CalendarMotion.settleSpring,
+        label = "hideToggleCheck",
+    )
+    Row(
+        modifier = Modifier
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.Pill,
+                backgroundColor = container,
+                pressedScale = 0.94f,
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(boxColor)
+                .border(1.5.dp, ringColor, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = CalendarIcons.Check,
+                contentDescription = null,
+                tint = scheme.onPrimary,
+                modifier = Modifier
+                    .size(11.dp)
+                    .graphicsLayer {
+                        scaleX = checkScale
+                        scaleY = checkScale
+                        alpha = checkScale.coerceIn(0f, 1f)
+                    },
+            )
+        }
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = stringResource(R.string.todo_hide_completed),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = textColor,
+            maxLines = 1,
+        )
     }
 }
 
@@ -223,9 +284,9 @@ fun TodoScreen(
 private fun TodoGroupHeader(group: TodoDateGroup) {
     Text(
         text = todoGroupLabel(group),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 0.3.sp,
         modifier = Modifier.padding(start = 4.dp, top = 4.dp),
     )
 }
@@ -243,97 +304,94 @@ private fun todoGroupLabel(group: TodoDateGroup): String = stringResource(
 )
 
 @Composable
-private fun EmptyTodoState(hasAnyTodo: Boolean) {
-    val onBackground = MaterialTheme.colorScheme.onBackground
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (hasAnyTodo) {
-            Text(
-                text = stringResource(R.string.todo_empty_filtered),
-                fontSize = 15.sp,
-                color = onBackground.copy(alpha = 0.6f),
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.todo_empty),
-                fontSize = 15.sp,
-                color = onBackground.copy(alpha = 0.6f),
-            )
-            Text(
-                text = stringResource(R.string.todo_empty_hint),
-                fontSize = 13.sp,
-                color = onBackground.copy(alpha = 0.4f),
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
 private fun TodoRow(
     todo: Todo,
     today: LocalDate,
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val surface = MaterialTheme.colorScheme.surface
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val errorColor = MaterialTheme.colorScheme.error
+    val scheme = MaterialTheme.colorScheme
+    val onSurface = scheme.onSurface
+    val onSurfaceVariant = scheme.onSurfaceVariant
+    val titleColor by animateColorAsState(
+        targetValue = if (todo.done) onSurfaceVariant else onSurface,
+        animationSpec = tween(220),
+        label = "todoTitleColor",
+    )
+    val circleColor by animateColorAsState(
+        targetValue = if (todo.done) scheme.primary else Color.Transparent,
+        animationSpec = tween(220),
+        label = "todoCircle",
+    )
+    val ringColor by animateColorAsState(
+        targetValue = if (todo.done) scheme.primary else scheme.outline,
+        animationSpec = tween(220),
+        label = "todoRing",
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (todo.done) 1f else 0f,
+        animationSpec = CalendarMotion.settleSpring,
+        label = "todoCheck",
+    )
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.CardSmall,
+                backgroundColor = scheme.surface,
+                pressedScale = 0.985f,
+            )
+            .padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(
-                    onClickLabel = stringResource(R.string.todo_toggle_done),
+                .size(44.dp)
+                .tappable(
                     onClick = onToggleDone,
+                    shape = CircleShape,
+                    pressedScale = 0.85f,
+                    onClickLabel = stringResource(R.string.todo_toggle_done),
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
-                    .background(if (todo.done) primary else Color.Transparent)
-                    .border(
-                        width = if (todo.done) 0.dp else 1.5.dp,
-                        color = if (todo.done) primary else onSurface.copy(alpha = 0.35f),
-                        shape = CircleShape,
-                    ),
+                    .background(circleColor)
+                    .border(1.5.dp, ringColor, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (todo.done) {
-                    Text(
-                        text = "✓",
-                        fontSize = 13.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = onPrimary,
-                    )
-                }
+                Icon(
+                    imageVector = CalendarIcons.Check,
+                    contentDescription = null,
+                    tint = scheme.onPrimary,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .graphicsLayer {
+                            scaleX = checkScale
+                            scaleY = checkScale
+                            alpha = checkScale.coerceIn(0f, 1f)
+                        },
+                )
             }
         }
-        Spacer(modifier = Modifier.width(6.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 2.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = todo.title,
                     fontSize = 15.sp,
+                    lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (todo.done) onSurface.copy(alpha = 0.4f) else onSurface,
+                    color = titleColor,
                     textDecoration = if (todo.done) TextDecoration.LineThrough else null,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -341,26 +399,35 @@ private fun TodoRow(
                 )
                 if (todo.priority != TodoPriority.NONE) {
                     Spacer(modifier = Modifier.width(6.dp))
+                    val pColor = priorityColor(todo.priority)
                     Text(
                         text = stringResource(R.string.todo_priority_tag, priorityLabel(todo.priority)),
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        color = priorityColor(todo.priority),
+                        color = pColor,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CalendarShapes.Pill)
+                            .background(pColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
             }
             val due = todo.dueDate
             val (dueText, dueColor) = when {
-                todo.done -> stringResource(R.string.todo_done) to onSurface.copy(alpha = 0.4f)
-                due == null -> stringResource(R.string.todo_no_due) to onSurface.copy(alpha = 0.5f)
-                due.isBefore(today) -> stringResource(R.string.todo_due_overdue) to errorColor
-                due == today -> stringResource(R.string.todo_due_today) to primary
-                due == today.plusDays(1) -> stringResource(R.string.todo_due_tomorrow) to onSurface.copy(alpha = 0.55f)
-                else -> EventText.formatDate(due, today.year) to onSurface.copy(alpha = 0.55f)
+                todo.done -> stringResource(R.string.todo_done) to onSurfaceVariant
+                due == null -> stringResource(R.string.todo_no_due) to onSurfaceVariant
+                due.isBefore(today) -> stringResource(R.string.todo_due_overdue) to scheme.error
+                due == today -> stringResource(R.string.todo_due_today) to scheme.primary
+                due == today.plusDays(1) -> stringResource(R.string.todo_due_tomorrow) to onSurfaceVariant
+                else -> EventText.formatDate(due, today.year) to onSurfaceVariant
             }
             Text(
                 text = dueText,
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = if (!todo.done && due != null && !due.isAfter(today)) FontWeight.Medium else FontWeight.Normal,
                 color = dueColor,
                 modifier = Modifier.padding(top = 3.dp),
             )
@@ -368,7 +435,8 @@ private fun TodoRow(
                 Text(
                     text = todo.note,
                     fontSize = 12.sp,
-                    color = onSurface.copy(alpha = 0.5f),
+                    lineHeight = 16.sp,
+                    color = onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
