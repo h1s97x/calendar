@@ -1,7 +1,12 @@
 package com.zenkit.calendar.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +15,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,17 +36,48 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
+import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.HolidayBadge
+import com.zenkit.calendar.domain.calendar.MonthCell
+import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventText
 import com.zenkit.calendar.domain.event.EventTime
-import com.zenkit.common.designsystem.ZenKitShapes
 import java.time.LocalDate
 import java.time.YearMonth
+
+private data class MonthSnapshot(
+    val cells: List<MonthCell>,
+    val labels: Map<LocalDate, DayLabel>,
+    val datesWithEvents: Set<LocalDate>,
+)
+
+private data class YearSnapshot(
+    val months: List<YearMonthGrid>,
+    val labels: Map<LocalDate, DayLabel>,
+    val datesWithEvents: Set<LocalDate>,
+)
+
+private data class DaySnapshot(
+    val allDay: List<EventOccurrence>,
+    val timeline: List<DayTimelineHour>,
+)
+
+/** 跨转场保留各视图最近一次的有效数据，避免淡出中的旧视图读到新状态里的空列表。 */
+private class ViewSnapshots {
+    val monthCache = HashMap<YearMonth, MonthSnapshot>()
+    val weekCache = HashMap<LocalDate, Pair<List<WeekDayUi>, List<WeekAgendaDay>>>()
+    val dayCache = HashMap<LocalDate, DaySnapshot>()
+    val yearCache = HashMap<Int, YearSnapshot>()
+    var lastWeekStart: LocalDate? = null
+    var lastWeekDays: List<WeekDayUi> = emptyList()
+    var lastWeekAgenda: List<WeekAgendaDay> = emptyList()
+}
 
 @Composable
 fun CalendarScreen(
@@ -53,141 +93,338 @@ fun CalendarScreen(
     onNewEvent: () -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
 ) {
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewEvent,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = {
-                    Text(
-                        text = "+",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.action_new_event),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    val scheme = MaterialTheme.colorScheme
+    val holder = remember { ViewSnapshots() }
+
+    // 翻页方向：与上一次的取值比较，决定动画向左还是向右滑。
+    var prevMonth by remember { mutableStateOf(state.visibleMonth) }
+    val monthForward = remember(state.visibleMonth) { state.visibleMonth > prevMonth }
+    SideEffect { prevMonth = state.visibleMonth }
+
+    val weekStartNow = if (state.weekDays.isNotEmpty()) state.weekStart else holder.lastWeekStart ?: state.weekStart
+    var prevWeek by remember { mutableStateOf(weekStartNow) }
+    val weekForward = remember(weekStartNow) { weekStartNow > prevWeek }
+    SideEffect { prevWeek = weekStartNow }
+
+    var prevYear by remember { mutableStateOf(state.visibleMonth.year) }
+    val yearForward = remember(state.visibleMonth.year) { state.visibleMonth.year > prevYear }
+    SideEffect { prevYear = state.visibleMonth.year }
+
+    // 写入缓存（普通对象，不触发重组）。
+    holder.monthCache[state.visibleMonth] = MonthSnapshot(state.grid, state.labels, state.datesWithEvents)
+    if (state.weekDays.isNotEmpty()) {
+        holder.weekCache[state.weekStart] = state.weekDays to state.weekAgenda
+        holder.lastWeekStart = state.weekStart
+        holder.lastWeekDays = state.weekDays
+        holder.lastWeekAgenda = state.weekAgenda
+    }
+    if (state.timelineHours.isNotEmpty()) {
+        holder.dayCache[state.selectedDate] = DaySnapshot(state.allDayOccurrences, state.timelineHours)
+    }
+    if (state.yearMonths.isNotEmpty()) {
+        holder.yearCache[state.visibleMonth.year] = YearSnapshot(state.yearMonths, state.labels, state.datesWithEvents)
+    }
+    val weekDaysNow = if (state.weekDays.isNotEmpty()) state.weekDays else holder.lastWeekDays
+    val weekAgendaNow = if (state.weekDays.isNotEmpty()) state.weekAgenda else holder.lastWeekAgenda
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
         ) {
-            item { HeaderRow(onOpenSearch = onOpenSearch, onToday = onToday) }
-            item {
-                ViewSwitcherRow(
-                    state = state,
-                    onSetViewMode = onSetViewMode,
-                    onJumpToDate = onJumpToDate,
+            CalendarHeader(onOpenSearch = onOpenSearch, onToday = onToday)
+            ViewSwitcherRow(
+                state = state,
+                onSetViewMode = onSetViewMode,
+                onJumpToDate = onJumpToDate,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 10.dp),
+            )
+            NavRow(
+                state = state,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(top = 4.dp),
+            )
+            AnimatedContent(
+                targetState = state.viewMode,
+                transitionSpec = { viewSwitchTransition() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(top = 4.dp),
+                label = "calendarView",
+            ) { mode ->
+                when (mode) {
+                    CalendarViewMode.MONTH -> MonthContent(
+                        state = state,
+                        holder = holder,
+                        forward = monthForward,
+                        onSelectDate = onSelectDate,
+                        onEditEvent = onEditEvent,
+                    )
+
+                    CalendarViewMode.WEEK -> WeekContent(
+                        weekStart = weekStartNow,
+                        weekDays = weekDaysNow,
+                        weekAgenda = weekAgendaNow,
+                        selectedDate = state.selectedDate,
+                        holder = holder,
+                        forward = weekForward,
+                        onSelectDate = onSelectDate,
+                        onEditEvent = onEditEvent,
+                    )
+
+                    CalendarViewMode.DAY -> DayContent(
+                        state = state,
+                        weekDays = weekDaysNow,
+                        holder = holder,
+                        onSelectDate = onSelectDate,
+                        onEditEvent = onEditEvent,
+                    )
+
+                    CalendarViewMode.YEAR -> YearContent(
+                        year = state.visibleMonth.year,
+                        state = state,
+                        holder = holder,
+                        forward = yearForward,
+                        onSelectMonth = onSelectMonth,
+                        onJumpToDate = onJumpToDate,
+                    )
+                }
+            }
+        }
+        NewFab(
+            onClick = onNewEvent,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun MonthContent(
+    state: CalendarUiState,
+    holder: ViewSnapshots,
+    forward: Boolean,
+    onSelectDate: (LocalDate) -> Unit,
+    onEditEvent: (CalendarEvent) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "month-grid") {
+            AnimatedContent(
+                targetState = state.visibleMonth,
+                transitionSpec = { pageTurnTransition(forward) },
+                label = "monthGrid",
+            ) { month ->
+                val snap = holder.monthCache[month]
+                if (snap != null) {
+                    MonthGridSection(
+                        cells = snap.cells,
+                        labels = snap.labels,
+                        selectedDate = state.selectedDate,
+                        datesWithEvents = snap.datesWithEvents,
+                        onSelectDate = onSelectDate,
+                    )
+                }
+            }
+        }
+        item(key = "month-day-header") {
+            AnimatedContent(
+                targetState = state.selectedDate,
+                transitionSpec = { headerTransition() },
+                label = "monthDayHeader",
+            ) { date ->
+                val isCurrent = date == state.selectedDate
+                SelectedDayHeader(
+                    date = date,
+                    label = if (isCurrent) state.selectedLabel else null,
+                    lunarDetail = if (isCurrent) state.lunarDetailText else "",
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            item {
-                NavRow(
-                    state = state,
-                    onPrevious = onPrevious,
-                    onNext = onNext,
+        }
+        if (state.selectedDayOccurrences.isEmpty()) {
+            item(key = "month-day-empty") {
+                DayEmpty()
+            }
+        } else {
+            items(
+                items = state.selectedDayOccurrences,
+                key = { "${it.event.id}-${it.index}" },
+            ) { occurrence ->
+                EventCard(
+                    event = occurrence.event,
+                    startAt = occurrence.startAt,
+                    endAt = occurrence.endAt,
+                    onClick = { onEditEvent(occurrence.event) },
+                    modifier = Modifier.animateItem(),
                 )
             }
+        }
+    }
+}
 
-            when (state.viewMode) {
-                CalendarViewMode.MONTH -> {
-                    item {
-                        MonthGridSection(
-                            cells = state.grid,
-                            labels = state.labels,
-                            selectedDate = state.selectedDate,
-                            datesWithEvents = state.datesWithEvents,
-                            onSelectDate = onSelectDate,
-                        )
-                    }
-                    item { SelectedDayHeader(state) }
-                    if (state.selectedDayOccurrences.isEmpty()) {
-                        item { EmptyDayEvents() }
-                    } else {
-                        items(
-                            items = state.selectedDayOccurrences,
-                            key = { "${it.event.id}-${it.index}" },
-                        ) { occurrence ->
-                            EventCard(
-                                event = occurrence.event,
-                                startAt = occurrence.startAt,
-                                endAt = occurrence.endAt,
-                                onClick = { onEditEvent(occurrence.event) },
-                            )
-                        }
-                    }
+@Composable
+private fun WeekContent(
+    weekStart: LocalDate,
+    weekDays: List<WeekDayUi>,
+    weekAgenda: List<WeekAgendaDay>,
+    selectedDate: LocalDate,
+    holder: ViewSnapshots,
+    forward: Boolean,
+    onSelectDate: (LocalDate) -> Unit,
+    onEditEvent: (CalendarEvent) -> Unit,
+) {
+    val hasEvents = weekAgenda.any { it.occurrences.isNotEmpty() }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "week-strip") {
+            AnimatedContent(
+                targetState = weekStart,
+                transitionSpec = { pageTurnTransition(forward) },
+                label = "weekStrip",
+            ) { ws ->
+                val days = if (ws == weekStart) weekDays else holder.weekCache[ws]?.first ?: weekDays
+                WeekStrip(days = days, selectedDate = selectedDate, onSelectDate = onSelectDate)
+            }
+        }
+        if (!hasEvents) {
+            item(key = "week-empty") {
+                EmptyState(
+                    icon = CalendarIcons.Clock,
+                    title = stringResource(R.string.week_no_events),
+                    hint = stringResource(R.string.week_no_events_hint),
+                    compact = true,
+                )
+            }
+        } else {
+            item(key = "week-agenda") {
+                AnimatedContent(
+                    targetState = weekStart,
+                    transitionSpec = { pageTurnTransition(forward) },
+                    label = "weekAgenda",
+                ) { ws ->
+                    val agenda = if (ws == weekStart) weekAgenda else holder.weekCache[ws]?.second ?: weekAgenda
+                    WeekAgendaSection(days = agenda, onSelectDate = onSelectDate, onEditEvent = onEditEvent)
                 }
+            }
+        }
+    }
+}
 
-                CalendarViewMode.WEEK -> {
-                    item {
-                        WeekStrip(
-                            days = state.weekDays,
-                            selectedDate = state.selectedDate,
-                            onSelectDate = onSelectDate,
-                        )
-                    }
-                    if (state.weekAgenda.all { it.occurrences.isEmpty() }) {
-                        item { EmptyWeekEvents() }
-                    } else {
-                        item {
-                            WeekAgendaSection(
-                                days = state.weekAgenda,
-                                onSelectDate = onSelectDate,
-                                onEditEvent = onEditEvent,
-                            )
-                        }
-                    }
+@Composable
+private fun DayContent(
+    state: CalendarUiState,
+    weekDays: List<WeekDayUi>,
+    holder: ViewSnapshots,
+    onSelectDate: (LocalDate) -> Unit,
+    onEditEvent: (CalendarEvent) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "day-strip") {
+            WeekStrip(days = weekDays, selectedDate = state.selectedDate, onSelectDate = onSelectDate)
+        }
+        item(key = "day-header") {
+            AnimatedContent(
+                targetState = state.selectedDate,
+                transitionSpec = { headerTransition() },
+                label = "dayHeader",
+            ) { date ->
+                val isCurrent = date == state.selectedDate
+                SelectedDayHeader(
+                    date = date,
+                    label = if (isCurrent) state.selectedLabel else null,
+                    lunarDetail = if (isCurrent) state.lunarDetailText else "",
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        if (state.selectedDayOccurrences.isEmpty()) {
+            item(key = "day-empty") {
+                DayEmpty()
+            }
+        }
+        item(key = "day-timeline") {
+            AnimatedContent(
+                targetState = state.selectedDate,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                label = "dayTimeline",
+            ) { date ->
+                val snap = if (date == state.selectedDate && state.timelineHours.isNotEmpty()) {
+                    DaySnapshot(state.allDayOccurrences, state.timelineHours)
+                } else {
+                    holder.dayCache[date]
                 }
-
-                CalendarViewMode.DAY -> {
-                    item {
-                        WeekStrip(
-                            days = state.weekDays,
-                            selectedDate = state.selectedDate,
-                            onSelectDate = onSelectDate,
-                        )
-                    }
-                    item { SelectedDayHeader(state) }
-                    if (state.selectedDayOccurrences.isEmpty()) {
-                        item { EmptyDayEvents() }
-                    }
-                    item {
-                        DayTimelineSection(
-                            allDayOccurrences = state.allDayOccurrences,
-                            timelineHours = state.timelineHours,
-                            onEditEvent = onEditEvent,
-                        )
-                    }
+                if (snap != null && snap.timeline.isNotEmpty()) {
+                    DayTimelineSection(
+                        allDayOccurrences = snap.allDay,
+                        timelineHours = snap.timeline,
+                        onEditEvent = onEditEvent,
+                    )
                 }
+            }
+        }
+    }
+}
 
-                CalendarViewMode.YEAR -> {
-                    val rows = state.yearMonths.chunked(2)
-                    rows.forEach { pair ->
-                        item(key = "year-row-${pair.first().yearMonth}") {
+@Composable
+private fun YearContent(
+    year: Int,
+    state: CalendarUiState,
+    holder: ViewSnapshots,
+    forward: Boolean,
+    onSelectMonth: (YearMonth) -> Unit,
+    onJumpToDate: (LocalDate) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+    ) {
+        item(key = "year-grid") {
+            AnimatedContent(
+                targetState = year,
+                transitionSpec = { pageTurnTransition(forward) },
+                label = "yearGrid",
+            ) { y ->
+                val snap = if (y == state.visibleMonth.year && state.yearMonths.isNotEmpty()) {
+                    YearSnapshot(state.yearMonths, state.labels, state.datesWithEvents)
+                } else {
+                    holder.yearCache[y]
+                }
+                if (snap != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        snap.months.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 pair.forEach { ym ->
                                     MiniMonthCard(
                                         yearMonth = ym.yearMonth,
                                         cells = ym.cells,
-                                        labels = state.labels,
-                                        datesWithEvents = state.datesWithEvents,
+                                        labels = snap.labels,
+                                        datesWithEvents = snap.datesWithEvents,
                                         selectedDate = state.selectedDate,
                                         onSelectMonth = { onSelectMonth(ym.yearMonth) },
                                         onSelectDate = onJumpToDate,
@@ -207,28 +444,28 @@ fun CalendarScreen(
 }
 
 @Composable
-private fun HeaderRow(onOpenSearch: () -> Unit, onToday: () -> Unit) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
+private fun CalendarHeader(onOpenSearch: () -> Unit, onToday: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 16.dp, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Spacer(modifier = Modifier.weight(1f))
-        PillButton(
-            text = stringResource(R.string.action_search),
+        RoundIconButton(
+            icon = CalendarIcons.Search,
+            contentDescription = stringResource(R.string.cd_search),
             onClick = onOpenSearch,
-            containerColor = onSurface.copy(alpha = 0.08f),
-            contentColor = onSurface,
         )
         Spacer(modifier = Modifier.width(8.dp))
-        PillButton(
-            text = stringResource(R.string.action_today),
+        RoundIconButton(
+            icon = CalendarIcons.Today,
+            contentDescription = stringResource(R.string.cd_today),
             onClick = onToday,
         )
     }
@@ -239,52 +476,30 @@ private fun ViewSwitcherRow(
     state: CalendarUiState,
     onSetViewMode: (CalendarViewMode) -> Unit,
     onJumpToDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val pickers = rememberDateTimePickers()
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val labels = CalendarViewMode.entries.map { mode ->
+        stringResource(
+            when (mode) {
+                CalendarViewMode.MONTH -> R.string.view_month
+                CalendarViewMode.WEEK -> R.string.view_week
+                CalendarViewMode.DAY -> R.string.view_day
+                CalendarViewMode.YEAR -> R.string.view_year
+            },
+        )
+    }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(onSurface.copy(alpha = 0.06f))
-                .padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CalendarViewMode.entries.forEach { mode ->
-                val selected = state.viewMode == mode
-                val label = stringResource(
-                    when (mode) {
-                        CalendarViewMode.MONTH -> R.string.view_month
-                        CalendarViewMode.WEEK -> R.string.view_week
-                        CalendarViewMode.DAY -> R.string.view_day
-                        CalendarViewMode.YEAR -> R.string.view_year
-                    },
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) primary else Color.Transparent)
-                        .clickable { onSetViewMode(mode) }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) onPrimary else onSurface.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
+        SegmentedControl(
+            options = CalendarViewMode.entries,
+            selected = state.viewMode,
+            labels = labels,
+            onSelect = onSetViewMode,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(modifier = Modifier.width(8.dp))
         ChipButton(
             text = stringResource(R.string.action_jump),
@@ -302,8 +517,9 @@ private fun NavRow(
     state: CalendarUiState,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val onBackground = MaterialTheme.colorScheme.onBackground
+    val scheme = MaterialTheme.colorScheme
     val title: String
     val subtitle: String?
     when (state.viewMode) {
@@ -336,81 +552,90 @@ private fun NavRow(
         }
     }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavArrow(
-            symbol = "‹",
-            label = stringResource(R.string.action_previous),
+        RoundIconButton(
+            icon = CalendarIcons.ChevronLeft,
+            contentDescription = stringResource(R.string.cd_previous),
             onClick = onPrevious,
+            tint = scheme.onSurfaceVariant,
         )
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .height(64.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = onBackground,
-            )
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 4 }) togetherWith fadeOut(tween(120))
+                },
+                label = "navTitle",
+                contentAlignment = Alignment.Center,
+            ) { animatedTitle ->
+                // 周视图的日期区间较长（如 2026年12月28日 - 2027年1月3日），自动降一档字号避免被箭头挤掉。
+                val longTitle = animatedTitle.length > 12
+                Text(
+                    text = animatedTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = if (longTitle) 19.sp else 22.sp,
+                        lineHeight = if (longTitle) 24.sp else 28.sp,
+                    ),
+                    color = scheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
-                    color = onBackground.copy(alpha = 0.5f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }
-        NavArrow(
-            symbol = "›",
-            label = stringResource(R.string.action_next),
+        RoundIconButton(
+            icon = CalendarIcons.ChevronRight,
+            contentDescription = stringResource(R.string.cd_next),
             onClick = onNext,
+            tint = scheme.onSurfaceVariant,
         )
     }
 }
 
-@Composable
-private fun NavArrow(symbol: String, label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(ZenKitShapes.Pill)
-            .clickable(onClickLabel = label, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            fontSize = 26.sp,
-            lineHeight = 28.sp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-        )
-    }
-}
+private fun headerTransition() =
+    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }) togetherWith fadeOut(tween(130))
 
 @Composable
-private fun SelectedDayHeader(state: CalendarUiState) {
+private fun SelectedDayHeader(
+    date: LocalDate,
+    label: DayLabel?,
+    lunarDetail: String,
+    modifier: Modifier = Modifier,
+) {
     val weekdays = stringArrayResource(R.array.weekday_full)
-    val weekday = weekdays[state.selectedDate.dayOfWeek.value - 1]
-    val onBackground = MaterialTheme.colorScheme.onBackground
+    val weekday = weekdays[date.dayOfWeek.value - 1]
+    val scheme = MaterialTheme.colorScheme
     val dayColors = rememberDayColors()
-    val label = state.selectedLabel
-
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(
                     R.string.date_with_weekday,
-                    state.selectedDate.monthValue,
-                    state.selectedDate.dayOfMonth,
+                    date.monthValue,
+                    date.dayOfMonth,
                     weekday,
                 ),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = onBackground,
+                color = scheme.onBackground,
             )
-            val holidayName = label.holidayName
-            if (holidayName != null) {
+            val holidayName = label?.holidayName
+            if (label != null && holidayName != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 val badgeText = when (label.badge) {
                     HolidayBadge.REST -> stringResource(R.string.badge_rest)
@@ -420,20 +645,22 @@ private fun SelectedDayHeader(state: CalendarUiState) {
                 val badgeColor = if (label.badge == HolidayBadge.WORKDAY) dayColors.workday else dayColors.rest
                 Text(
                     text = if (badgeText != null) "$holidayName · $badgeText" else holidayName,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                     modifier = Modifier
-                        .background(badgeColor, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .clip(CalendarShapes.Pill)
+                        .background(badgeColor)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
         }
-        if (state.lunarDetailText.isNotBlank()) {
+        if (lunarDetail.isNotBlank()) {
             Text(
-                text = state.lunarDetailText,
-                fontSize = 13.sp,
-                color = onBackground.copy(alpha = 0.55f),
+                text = lunarDetail,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -441,43 +668,12 @@ private fun SelectedDayHeader(state: CalendarUiState) {
 }
 
 @Composable
-private fun EmptyDayEvents() {
-    val onBackground = MaterialTheme.colorScheme.onBackground
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.events_empty),
-            fontSize = 15.sp,
-            color = onBackground.copy(alpha = 0.6f),
-        )
-        Text(
-            text = stringResource(R.string.events_empty_hint),
-            fontSize = 13.sp,
-            color = onBackground.copy(alpha = 0.4f),
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
-}
-
-@Composable
-private fun EmptyWeekEvents() {
-    val onBackground = MaterialTheme.colorScheme.onBackground
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.week_no_events),
-            fontSize = 15.sp,
-            color = onBackground.copy(alpha = 0.6f),
-        )
-        Text(
-            text = stringResource(R.string.week_no_events_hint),
-            fontSize = 13.sp,
-            color = onBackground.copy(alpha = 0.4f),
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
+private fun DayEmpty() {
+    EmptyState(
+        icon = CalendarIcons.Clock,
+        title = stringResource(R.string.events_empty),
+        hint = stringResource(R.string.events_empty_hint),
+        modifier = Modifier.padding(top = 4.dp),
+        compact = true,
+    )
 }
