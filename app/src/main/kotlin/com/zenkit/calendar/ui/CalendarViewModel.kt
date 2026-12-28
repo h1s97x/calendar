@@ -43,6 +43,18 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 
+/**
+ * 日程发生项的统一排序：按开始时间、全天优先、事件 id、发生序号。
+ * 放在顶层而不是类成员：`uiState` 的 initializer 会在构造期调用 `buildCalendarState`，
+ * 若它是后置的成员属性，那时尚未初始化（为 null），会在启动时触发 NPE。
+ */
+private val occurrenceOrder: Comparator<EventOccurrence> = compareBy(
+    { it.startAt },
+    { if (it.event.allDay) 0 else 1 },
+    { it.event.id },
+    { it.index },
+)
+
 private data class CalendarState(
     val viewMode: CalendarViewMode,
     val visibleMonth: YearMonth,
@@ -437,13 +449,6 @@ class CalendarViewModel(
     }
 
     // ---------- 内部 ----------
-
-    private val occurrenceOrder: Comparator<EventOccurrence> = compareBy(
-        { it.startAt },
-        { if (it.event.allDay) 0 else 1 },
-        { it.event.id },
-        { it.index },
-    )
 
     private fun validateEditor(state: EditorState): Set<EditorFieldError> = when (state.kind) {
         EditorKind.EVENT -> EventValidator.validate(state.toEvent(), zone).mapNotNull { error ->
