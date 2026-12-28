@@ -345,18 +345,15 @@ private fun DayContent(
         item(key = "day-strip") {
             WeekStrip(days = weekDays, selectedDate = state.selectedDate, onSelectDate = onSelectDate)
         }
-        item(key = "day-header") {
-            AnimatedContent(
-                targetState = state.selectedDate,
-                transitionSpec = { headerTransition() },
-                label = "dayHeader",
-            ) { date ->
-                val isCurrent = date == state.selectedDate
+        // 日期与农历已在导航栏展示，这里只为节假日/调休保留一枚角标。
+        val holidayName = state.selectedLabel.holidayName
+        if (holidayName != null) {
+            item(key = "day-badge") {
                 SelectedDayHeader(
-                    date = date,
-                    label = if (isCurrent) state.selectedLabel else null,
-                    lunarDetail = if (isCurrent) state.lunarDetailText else "",
-                    modifier = Modifier.padding(top = 6.dp),
+                    date = state.selectedDate,
+                    label = state.selectedLabel,
+                    lunarDetail = "",
+                    showDate = false,
                 )
             }
         }
@@ -548,7 +545,8 @@ private fun NavRow(
                 state.selectedDate.dayOfMonth,
                 weekday,
             )
-            subtitle = null
+            // 日视图导航栏已显示日期，农历详情并入副标题，避免下方再重复一遍日期。
+            subtitle = state.lunarDetailText.ifBlank { null }
         }
     }
     Row(
@@ -617,13 +615,14 @@ private fun SelectedDayHeader(
     label: DayLabel?,
     lunarDetail: String,
     modifier: Modifier = Modifier,
+    showDate: Boolean = true,
 ) {
     val weekdays = stringArrayResource(R.array.weekday_full)
     val weekday = weekdays[date.dayOfWeek.value - 1]
     val scheme = MaterialTheme.colorScheme
     val dayColors = rememberDayColors()
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (showDate) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(
                     R.string.date_with_weekday,
