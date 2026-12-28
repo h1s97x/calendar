@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">日历</string>
+
+    <string name="action_cancel">取消</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+    <string name="action_today">今天</string>
+    <string name="action_previous_month">上个月</string>
+    <string name="action_next_month">下个月</string>
+    <string name="action_new_event">新建</string>
+
+    <!-- 月视图 -->
+    <string name="month_title">%1$d年%2$d月</string>
+    <string name="date_with_weekday">%1$d月%2$d日 %3$s</string>
+    <string name="badge_rest">休</string>
+    <string name="badge_workday">班</string>
+
+    <string-array name="weekday_short">
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+        <item>日</item>
+    </string-array>
+
+    <string-array name="weekday_full">
+        <item>星期一</item>
+        <item>星期二</item>
+        <item>星期三</item>
+        <item>星期四</item>
+        <item>星期五</item>
+        <item>星期六</item>
+        <item>星期日</item>
+    </string-array>
+
+    <!-- 当日日程列表 -->
+    <string name="events_empty">当天没有日程</string>
+    <string name="events_empty_hint">点击右下角「新建」添加日程</string>
+
+    <!-- 日程编辑 -->
+    <string name="new_event_title">新建日程</string>
+    <string name="edit_event_title">编辑日程</string>
+    <string name="event_title_label">标题</string>
+    <string name="event_title_hint">请输入日程标题</string>
+    <string name="event_time_label">时间</string>
+    <string name="event_start_label">开始</string>
+    <string name="event_end_label">结束</string>
+    <string name="event_pick_date_title">选择日期</string>
+    <string name="event_pick_time_title">选择时间</string>
+    <string name="event_note_label">备注</string>
+    <string name="event_note_hint">添加备注（可选）</string>
+    <string name="event_reminder_label">提醒</string>
+    <string name="event_delete">删除日程</string>
+
+    <string name="reminder_none">不提醒</string>
+    <string name="reminder_at_start">准时提醒</string>
+    <string name="reminder_minutes_before">提前 %1$d 分钟</string>
+    <string name="reminder_one_hour">提前 1 小时</string>
+    <string name="reminder_one_day">提前 1 天</string>
+
+    <string name="delete_dialog_title">删除日程</string>
+    <string name="delete_dialog_message">确定要删除「%1$s」吗？此操作无法撤销。</string>
+    <string name="delete_dialog_unnamed">该日程</string>
+
+    <string name="error_title_blank">请输入日程标题</string>
+    <string name="error_end_not_after_start">结束时间必须晚于开始时间</string>
+    <string name="error_invalid_reminder">提醒时间设置无效</string>
+
+    <!-- 通知 -->
+    <string name="notification_channel_name">日程提醒</string>
+    <string name="notification_channel_description">日程到点提醒通知</string>
+    <string name="notification_content">将于 %1$s 开始</string>
+    <string name="notification_default_title">日程提醒</string>
+
+    <!-- 无障碍 -->
+    <string name="cd_event_dot">有日程</string>
+</resources>
