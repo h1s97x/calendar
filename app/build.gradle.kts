@@ -37,3 +37,7 @@ dependencies {
 
     testImplementation(kotlin("test-junit"))
 }
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
