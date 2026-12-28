@@ -1,23 +1,43 @@
 package com.zenkit.calendar.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,7 +48,6 @@ import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
 import com.zenkit.calendar.domain.todo.TodoPriority
-import com.zenkit.common.designsystem.ZenKitShapes
 
 @Composable
 internal fun PillButton(
@@ -40,16 +59,18 @@ internal fun PillButton(
 ) {
     Box(
         modifier = modifier
-            .clip(ZenKitShapes.Pill)
-            .background(containerColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.Pill,
+                backgroundColor = containerColor,
+                pressedScale = 0.94f,
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
             color = contentColor,
             textAlign = TextAlign.Center,
         )
@@ -63,21 +84,24 @@ internal fun ChipButton(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onSurface = MaterialTheme.colorScheme.onSurface
+    val scheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (highlighted) primary.copy(alpha = 0.22f) else primary.copy(alpha = 0.14f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.Chip,
+                backgroundColor = if (highlighted) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                pressedScale = 0.95f,
+            )
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
-            color = if (highlighted) primary else onSurface,
+            color = if (highlighted) scheme.onPrimaryContainer else scheme.onSurface,
             maxLines = 1,
         )
     }
@@ -90,61 +114,202 @@ internal fun SelectChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val background = if (selected) primary else onSurface.copy(alpha = 0.06f)
-    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else onSurface.copy(alpha = 0.75f)
+    val scheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .clip(ZenKitShapes.Pill)
-            .background(background)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.Pill,
+                backgroundColor = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+                pressedScale = 0.94f,
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = contentColor,
+            color = if (selected) scheme.onPrimary else scheme.onSurface,
             maxLines = 1,
         )
     }
 }
 
+/** 圆形纯图标按钮（头部搜索 / 回到今天 / 翻页箭头）。 */
+@Composable
+internal fun RoundIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    size: Int = 40,
+    pressedScale: Float = 0.9f,
+) {
+    Box(
+        modifier = modifier
+            .size(size.dp)
+            .tappable(
+                onClick = onClick,
+                shape = CircleShape,
+                backgroundColor = containerColor,
+                pressedScale = pressedScale,
+                onClickLabel = contentDescription,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size((size * 0.52f).dp),
+        )
+    }
+}
+
+/** 主界面右下角的新建胶囊按钮：主色填充 + 加号图标。 */
+@Composable
+internal fun NewFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.Pill,
+                backgroundColor = scheme.primary,
+                pressedScale = 0.93f,
+                onClickLabel = stringResource(R.string.action_new_event),
+            )
+            .padding(start = 16.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = CalendarIcons.Add,
+            contentDescription = null,
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(20.dp),
+        )
+        Box(modifier = Modifier.width(4.dp))
+        Text(
+            text = stringResource(R.string.action_new_event),
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.onPrimary,
+        )
+    }
+}
+
+/** 胶囊分段选择器：选中块带弹性滑动指示器，文字颜色渐变。 */
+@Composable
+internal fun <T> SegmentedControl(
+    options: List<T>,
+    selected: T,
+    labels: List<String>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Int = 42,
+) {
+    val scheme = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        modifier = modifier
+            .height(height.dp)
+            .clip(CalendarShapes.Pill)
+            .background(scheme.surfaceContainerHigh),
+    ) {
+        val index = options.indexOf(selected).coerceAtLeast(0)
+        val segmentWidth = maxWidth / options.size
+        val indicatorX by animateDpAsState(
+            targetValue = segmentWidth * index,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+            label = "segmentIndicator",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorX)
+                .padding(4.dp)
+                .width(segmentWidth - 8.dp)
+                .fillMaxHeight()
+                .clip(CalendarShapes.Pill)
+                .background(scheme.primary),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            options.forEachIndexed { i, option ->
+                val isSelected = option == selected
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+                    animationSpec = tween(200),
+                    label = "segmentText",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .tappable(
+                            onClick = { if (!isSelected) onSelect(option) },
+                            shape = CalendarShapes.Pill,
+                            pressedScale = 0.96f,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = labels.getOrElse(i) { "" },
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 底部悬浮导航：胶囊容器 + 两个带图标的页签，选中项用主色容器高亮。 */
 @Composable
 internal fun BottomTabBar(
     selected: BottomTab,
     onSelect: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 32.dp, vertical = 10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(30.dp),
+            color = scheme.surface,
+            shadowElevation = 10.dp,
         ) {
-            BottomTabItem(
-                text = stringResource(R.string.tab_calendar),
-                selected = selected == BottomTab.CALENDAR,
-                selectedColor = primary,
-                unselectedColor = onSurface.copy(alpha = 0.5f),
-                onClick = { onSelect(BottomTab.CALENDAR) },
-                modifier = Modifier.weight(1f),
-            )
-            BottomTabItem(
-                text = stringResource(R.string.tab_todo),
-                selected = selected == BottomTab.TODO,
-                selectedColor = primary,
-                unselectedColor = onSurface.copy(alpha = 0.5f),
-                onClick = { onSelect(BottomTab.TODO) },
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BottomTabItem(
+                    text = stringResource(R.string.tab_calendar),
+                    icon = CalendarIcons.Calendar,
+                    selected = selected == BottomTab.CALENDAR,
+                    onClick = { onSelect(BottomTab.CALENDAR) },
+                    modifier = Modifier.weight(1f),
+                )
+                BottomTabItem(
+                    text = stringResource(R.string.tab_todo),
+                    icon = CalendarIcons.Todo,
+                    selected = selected == BottomTab.TODO,
+                    onClick = { onSelect(BottomTab.TODO) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -152,32 +317,126 @@ internal fun BottomTabBar(
 @Composable
 private fun BottomTabItem(
     text: String,
+    icon: ImageVector,
     selected: Boolean,
-    selectedColor: Color,
-    unselectedColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    val scheme = MaterialTheme.colorScheme
+    val contentColor = if (selected) scheme.primary else scheme.onSurfaceVariant
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.92f,
+        animationSpec = tween(220),
+        label = "tabIconScale",
+    )
+    Row(
         modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.Pill,
+                backgroundColor = if (selected) scheme.primaryContainer else Color.Transparent,
+                pressedScale = 0.96f,
+            )
+            .padding(vertical = 11.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+        )
+        Box(modifier = Modifier.size(width = 6.dp, height = 1.dp))
         Text(
             text = text,
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) selectedColor else unselectedColor,
-        )
-        Box(
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .clip(ZenKitShapes.Pill)
-                .background(if (selected) selectedColor else Color.Transparent)
-                .padding(horizontal = 10.dp, vertical = 2.dp),
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
         )
     }
+}
+
+/** 空状态：柔和的主色容器圆底图标 + 主副文案，带淡入上浮。[compact] 用于月/周/日视图内剩余高度有限的场景。 */
+@Composable
+internal fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    hint: String? = null,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(320),
+        label = "emptyAlpha",
+    )
+    val offset by animateFloatAsState(
+        targetValue = if (visible) 0f else 12f,
+        animationSpec = tween(320),
+        label = "emptyOffset",
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                this.alpha = alpha
+                translationY = offset
+            }
+            .padding(horizontal = 32.dp, vertical = if (compact) 12.dp else 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (compact) 48.dp else 64.dp)
+                .clip(RoundedCornerShape(if (compact) 18.dp else 22.dp))
+                .background(scheme.primaryContainer.copy(alpha = 0.75f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(if (compact) 22.dp else 28.dp),
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = scheme.onSurface.copy(alpha = 0.78f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = if (compact) 8.dp else 14.dp),
+        )
+        if (!hint.isNullOrBlank()) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = if (compact) 3.dp else 5.dp),
+            )
+        }
+    }
+}
+
+/** 编辑页/卡片内的小节标题。 */
+@Composable
+internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 0.3.sp,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -203,9 +462,9 @@ internal fun priorityLabel(priority: TodoPriority): String = stringResource(
 )
 
 internal fun priorityColor(priority: TodoPriority): Color = when (priority) {
-    TodoPriority.NONE -> Color(0xFF6B7280)
+    TodoPriority.NONE -> Color(0xFF8A8C93)
     TodoPriority.LOW -> Color(0xFF3B82F6)
-    TodoPriority.MEDIUM -> Color(0xFFFE8B28)
+    TodoPriority.MEDIUM -> Color(0xFFF59E0B)
     TodoPriority.HIGH -> Color(0xFFEF4444)
 }
 

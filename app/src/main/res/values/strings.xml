@@ -184,4 +184,15 @@
 
     <!-- 无障碍 -->
     <string name="cd_event_dot">有日程</string>
+    <string name="cd_search">搜索日程</string>
+    <string name="cd_today">回到今天</string>
+    <string name="cd_previous">上一页</string>
+    <string name="cd_next">下一页</string>
+    <string name="cd_new">新建</string>
+    <string name="cd_close">关闭</string>
+    <string name="cd_clear_query">清空搜索内容</string>
+    <string name="cd_today_mark">今天</string>
+
+    <!-- 待办统计 -->
+    <string name="todo_total_count">共 %1$d 项</string>
 </resources>
