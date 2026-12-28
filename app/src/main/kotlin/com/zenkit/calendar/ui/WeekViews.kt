@@ -1,7 +1,8 @@
 package com.zenkit.calendar.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.CalendarEvent
-import com.zenkit.common.designsystem.ZenKitShapes
+import com.zenkit.calendar.domain.event.EventOccurrence
 import java.time.LocalDate
 import java.util.Locale
 
@@ -44,55 +46,73 @@ internal fun WeekStrip(
 ) {
     val weekdays = stringArrayResource(R.array.weekday_short)
     val dayColors = rememberDayColors()
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val scheme = MaterialTheme.colorScheme
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = ZenKitShapes.Card,
-        color = MaterialTheme.colorScheme.surface,
+        shape = CalendarShapes.Card,
+        color = scheme.surface,
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+        ) {
             days.forEachIndexed { index, day ->
                 val selected = day.date == selectedDate
+                val bg by animateColorAsState(
+                    targetValue = when {
+                        selected -> scheme.primary
+                        day.isToday -> scheme.primaryContainer
+                        else -> Color.Transparent
+                    },
+                    animationSpec = tween(220),
+                    label = "weekDayBg",
+                )
                 val dayColor = when {
-                    selected -> onPrimary
-                    day.isToday -> primary
+                    selected -> scheme.onPrimary
+                    day.isToday -> scheme.primary
                     index >= 5 -> dayColors.weekend
-                    else -> onSurface
+                    else -> scheme.onSurface
                 }
                 val lunarColor = when {
-                    selected -> onPrimary.copy(alpha = 0.9f)
-                    day.label.isFestival || day.label.isSolarTerm -> primary
-                    else -> onSurface.copy(alpha = 0.5f)
+                    selected -> scheme.onPrimary.copy(alpha = 0.9f)
+                    day.isToday -> scheme.primary.copy(alpha = 0.85f)
+                    day.label.isFestival || day.label.isSolarTerm -> scheme.primary
+                    else -> scheme.onSurfaceVariant
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 1.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) primary else Color.Transparent)
-                        .clickable(onClick = { onSelectDate(day.date) })
-                        .padding(vertical = 6.dp),
+                        .tappable(
+                            onClick = { onSelectDate(day.date) },
+                            shape = RoundedCornerShape(16.dp),
+                            backgroundColor = bg,
+                            pressedScale = 0.92f,
+                        )
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = weekdays.getOrElse(index) { "" },
                         fontSize = 11.sp,
-                        lineHeight = 13.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
                         color = when {
-                            selected -> onPrimary.copy(alpha = 0.9f)
+                            selected -> scheme.onPrimary.copy(alpha = 0.9f)
+                            day.isToday -> scheme.primary
                             index >= 5 -> dayColors.weekend
-                            else -> onSurface.copy(alpha = 0.55f)
+                            else -> scheme.onSurfaceVariant
                         },
                     )
                     Text(
                         text = day.date.dayOfMonth.toString(),
-                        fontSize = 17.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = if (day.isToday || selected) FontWeight.Bold else FontWeight.Normal,
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = if (day.isToday || selected) FontWeight.Bold else FontWeight.Medium,
                         color = dayColor,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                     Text(
                         text = day.label.lunarText,
@@ -101,14 +121,15 @@ internal fun WeekStrip(
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                         color = lunarColor,
+                        modifier = Modifier.padding(top = 1.dp),
                     )
                     Box(
                         modifier = Modifier
-                            .padding(top = 2.dp)
+                            .padding(top = 3.dp)
                             .size(4.dp)
                             .background(
                                 color = if (day.hasEvents) {
-                                    if (selected) onPrimary else primary
+                                    if (selected) scheme.onPrimary else scheme.primary
                                 } else {
                                     Color.Transparent
                                 },
@@ -130,25 +151,32 @@ internal fun WeekAgendaSection(
     modifier: Modifier = Modifier,
 ) {
     val weekdays = stringArrayResource(R.array.weekday_full)
-    val onBackground = MaterialTheme.colorScheme.onBackground
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
+    val scheme = MaterialTheme.colorScheme
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         days.forEach { day ->
             val weekday = weekdays.getOrElse(day.date.dayOfWeek.value - 1) { "" }
+            val groupBg by animateColorAsState(
+                targetValue = if (day.isSelected) scheme.primary.copy(alpha = 0.06f) else Color.Transparent,
+                animationSpec = tween(220),
+                label = "agendaGroupBg",
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (day.isSelected) primary.copy(alpha = 0.08f) else Color.Transparent)
-                    .padding(vertical = 2.dp),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(groupBg)
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelectDate(day.date) }
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                        .tappable(
+                            onClick = { onSelectDate(day.date) },
+                            shape = RoundedCornerShape(12.dp),
+                            pressedScale = 0.98f,
+                        )
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -158,27 +186,28 @@ internal fun WeekAgendaSection(
                             day.date.dayOfMonth,
                             weekday,
                         ),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (day.isSelected) primary else onBackground,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (day.isSelected) scheme.primary else scheme.onBackground,
                     )
                     if (day.isToday) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.action_today),
-                            fontSize = 11.sp,
-                            color = Color.White,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onPrimary,
                             modifier = Modifier
-                                .background(primary, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                .background(scheme.primary, CalendarShapes.Pill)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     if (day.label.lunarText.isNotBlank()) {
                         Text(
                             text = day.label.lunarText,
-                            fontSize = 12.sp,
-                            color = onSurface.copy(alpha = 0.5f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -186,12 +215,12 @@ internal fun WeekAgendaSection(
                     Text(
                         text = stringResource(R.string.week_day_empty),
                         fontSize = 12.sp,
-                        color = onSurface.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                     )
                 } else {
                     Column(
-                        modifier = Modifier.padding(bottom = 4.dp),
+                        modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         day.occurrences.forEach { occurrence ->
@@ -212,21 +241,18 @@ internal fun WeekAgendaSection(
 /** 日视图时间轴：全天日程置顶，其余按开始所在的小时排入 00:00–23:00 时间轴。 */
 @Composable
 internal fun DayTimelineSection(
-    allDayOccurrences: List<com.zenkit.calendar.domain.event.EventOccurrence>,
+    allDayOccurrences: List<EventOccurrence>,
     timelineHours: List<DayTimelineHour>,
     onEditEvent: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
+    val scheme = MaterialTheme.colorScheme
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (allDayOccurrences.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel(
                     text = stringResource(R.string.timeline_all_day),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = onSurface.copy(alpha = 0.55f),
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 allDayOccurrences.forEach { occurrence ->
@@ -240,33 +266,40 @@ internal fun DayTimelineSection(
             }
         }
         Surface(
-            shape = ZenKitShapes.Card,
-            color = MaterialTheme.colorScheme.surface,
+            shape = CalendarShapes.Card,
+            color = scheme.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
                 timelineHours.forEach { slot ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
                             text = String.format(Locale.ROOT, "%02d:00", slot.hour),
                             fontSize = 11.sp,
-                            color = onSurface.copy(alpha = 0.45f),
-                            modifier = Modifier.width(44.dp).padding(top = 8.dp),
+                            lineHeight = 14.sp,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .width(42.dp)
+                                .padding(top = 9.dp),
                         )
                         Column(
-                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (slot.occurrences.isEmpty()) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 9.dp)
+                                        .padding(top = 10.dp)
                                         .height(1.dp)
-                                        .background(onSurface.copy(alpha = 0.07f)),
+                                        .background(scheme.onSurface.copy(alpha = 0.06f)),
                                 )
                             } else {
                                 slot.occurrences.forEach { occurrence ->

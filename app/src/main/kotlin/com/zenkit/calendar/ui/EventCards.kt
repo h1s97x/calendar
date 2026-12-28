@@ -1,7 +1,6 @@
 package com.zenkit.calendar.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,12 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventText
 import com.zenkit.calendar.domain.event.EventTime
@@ -41,23 +41,25 @@ internal fun EventCard(
     modifier: Modifier = Modifier,
     showDate: Boolean = false,
 ) {
-    val surface = MaterialTheme.colorScheme.surface
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    val accent = Color(event.colorArgb)
+    val scheme = MaterialTheme.colorScheme
+    val accent = eventAccent(event.colorArgb)
+    val metaColor = scheme.onSurfaceVariant
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(surface)
-            .clickable(onClick = onClick)
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.CardSmall,
+                backgroundColor = scheme.surface,
+                pressedScale = 0.98f,
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 2.dp)
+                .padding(top = 3.dp)
                 .width(4.dp)
                 .height(40.dp)
                 .background(accent, RoundedCornerShape(2.dp)),
@@ -69,7 +71,7 @@ internal fun EventCard(
                     text = event.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = onSurface,
+                    color = scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -77,59 +79,101 @@ internal fun EventCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = categoryLabel(event.category),
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = accent,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(CalendarShapes.Pill)
+                        .background(accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
             Text(
                 text = timeText(event, startAt, endAt, showDate),
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
-                color = primary,
-                modifier = Modifier.padding(top = 2.dp),
+                color = accent,
+                modifier = Modifier.padding(top = 3.dp),
             )
             val rule = event.recurrence
-            if (rule != null) {
-                Text(
-                    text = stringResource(R.string.event_meta_repeat, recurrenceSummary(rule)),
-                    fontSize = 12.sp,
-                    color = onSurface.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            if (event.location.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.event_meta_location, event.location),
-                    fontSize = 12.sp,
-                    color = onSurface.copy(alpha = 0.55f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            if (event.reminders.isNotEmpty()) {
-                val reminderText = event.reminders.map { minutes -> reminderLabel(minutes) }.joinToString("、")
-                Text(
-                    text = stringResource(R.string.event_meta_reminder, reminderText),
-                    fontSize = 12.sp,
-                    color = onSurface.copy(alpha = 0.5f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+            val hasMeta = rule != null || event.location.isNotBlank() || event.reminders.isNotEmpty()
+            if (hasMeta) {
+                Column(modifier = Modifier.padding(top = 6.dp)) {
+                    if (rule != null) {
+                        MetaRow(
+                            icon = CalendarIcons.Repeat,
+                            text = recurrenceSummary(rule),
+                            color = metaColor,
+                        )
+                    }
+                    if (event.location.isNotBlank()) {
+                        MetaRow(
+                            icon = CalendarIcons.Place,
+                            text = event.location,
+                            color = metaColor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (event.reminders.isNotEmpty()) {
+                        val reminderText = event.reminders.map { minutes -> reminderLabel(minutes) }.joinToString("、")
+                        MetaRow(
+                            icon = CalendarIcons.Bell,
+                            text = reminderText,
+                            color = metaColor,
+                            maxLines = 2,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
             }
             if (event.note.isNotBlank()) {
-                Text(
+                MetaRow(
+                    icon = CalendarIcons.Note,
                     text = event.note,
-                    fontSize = 13.sp,
-                    color = onSurface.copy(alpha = 0.6f),
+                    color = metaColor,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    textSize = 13,
+                    textLineHeight = 18,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MetaRow(
+    icon: ImageVector,
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    textSize: Int = 12,
+    textLineHeight: Int = 16,
+) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier
+                .padding(top = if (textSize >= 13) 2.dp else 1.dp)
+                .size(if (textSize >= 13) 15.dp else 14.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            fontSize = textSize.sp,
+            lineHeight = textLineHeight.sp,
+            color = color,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

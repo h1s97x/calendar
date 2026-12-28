@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.MonthCell
-import com.zenkit.common.designsystem.ZenKitShapes
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -46,33 +45,42 @@ internal fun MiniMonthCard(
     modifier: Modifier = Modifier,
 ) {
     val weekdays = stringArrayResource(R.array.weekday_short)
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val scheme = MaterialTheme.colorScheme
+    val primary = scheme.primary
     val dayColors = rememberDayColors()
+    val hasToday = cells.any { it.isToday && it.inCurrentMonth }
 
     Surface(
         modifier = modifier,
-        shape = ZenKitShapes.Card,
-        color = MaterialTheme.colorScheme.surface,
+        shape = CalendarShapes.CardSmall,
+        color = scheme.surface,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onSelectMonth)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.month_mini_title, yearMonth.monthValue),
                     fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = onSurface,
+                    color = if (hasToday) primary else scheme.onSurface,
                 )
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            ) {
                 weekdays.forEachIndexed { index, name ->
                     Text(
                         text = name,
@@ -80,7 +88,7 @@ internal fun MiniMonthCard(
                         textAlign = TextAlign.Center,
                         fontSize = 8.sp,
                         lineHeight = 10.sp,
-                        color = if (index >= 5) dayColors.weekend else onSurface.copy(alpha = 0.45f),
+                        color = if (index >= 5) dayColors.weekend.copy(alpha = 0.9f) else scheme.onSurfaceVariant,
                     )
                 }
             }
@@ -93,9 +101,6 @@ internal fun MiniMonthCard(
                             isSelected = cell.date == selectedDate,
                             hasEvents = cell.date in datesWithEvents,
                             dayColors = dayColors,
-                            primary = primary,
-                            onPrimary = onPrimary,
-                            onSurface = onSurface,
                             onClick = { onSelectDate(cell.date) },
                             modifier = Modifier.weight(1f),
                         )
@@ -113,31 +118,46 @@ private fun MiniDayCell(
     isSelected: Boolean,
     hasEvents: Boolean,
     dayColors: DayColors,
-    primary: Color,
-    onPrimary: Color,
-    onSurface: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val primary = scheme.primary
     val isWeekend = cell.date.dayOfWeek.value >= 6
+    val todayVisible = cell.isToday && cell.inCurrentMonth
     val numberColor = when {
-        !cell.inCurrentMonth -> onSurface.copy(alpha = 0.22f)
-        cell.isToday -> onPrimary
+        !cell.inCurrentMonth -> scheme.onSurface.copy(alpha = 0.22f)
+        todayVisible -> scheme.onPrimary
         isSelected -> primary
         isWeekend -> dayColors.weekend
-        else -> onSurface.copy(alpha = 0.85f)
+        else -> scheme.onSurface.copy(alpha = 0.85f)
     }
     val lunarColor = when {
-        !cell.inCurrentMonth -> onSurface.copy(alpha = 0.18f)
+        !cell.inCurrentMonth -> scheme.onSurface.copy(alpha = 0.18f)
+        todayVisible -> scheme.onPrimary.copy(alpha = 0.9f)
         isSelected -> primary
         label?.isFestival == true || label?.isSolarTerm == true -> primary
-        else -> onSurface.copy(alpha = 0.45f)
+        else -> scheme.onSurfaceVariant
     }
+    val dotColor = when {
+        !cell.inCurrentMonth -> primary.copy(alpha = 0.35f)
+        todayVisible -> scheme.onPrimary
+        isSelected -> primary
+        else -> primary
+    }
+
     Column(
         modifier = modifier
             .height(25.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (isSelected) primary.copy(alpha = 0.12f) else Color.Transparent)
+            .padding(horizontal = 1.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    todayVisible -> primary.copy(alpha = 0.10f)
+                    isSelected -> scheme.primaryContainer.copy(alpha = 0.85f)
+                    else -> Color.Transparent
+                },
+            )
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -145,7 +165,7 @@ private fun MiniDayCell(
             modifier = Modifier
                 .size(12.dp)
                 .clip(CircleShape)
-                .background(if (cell.isToday && cell.inCurrentMonth) primary else Color.Transparent),
+                .background(if (todayVisible) primary else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -171,7 +191,7 @@ private fun MiniDayCell(
                     .padding(top = 1.dp)
                     .size(3.dp)
                     .background(
-                        color = if (hasEvents) (if (isSelected) onPrimary else primary) else Color.Transparent,
+                        color = if (hasEvents) dotColor else Color.Transparent,
                         shape = CircleShape,
                     ),
             )
