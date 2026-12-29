@@ -21,6 +21,13 @@ enum class BottomTab { CALENDAR, TODO }
 
 enum class CalendarViewMode { MONTH, WEEK, DAY, YEAR }
 
+/**
+ * 跳转到指定日期后应进入的视图：年视图没有“选中日”上下文，直接落到该日的日视图
+ * （与点击年视图迷你日历里的日期一致）；其余视图保持当前模式。
+ */
+internal fun viewModeAfterJump(current: CalendarViewMode): CalendarViewMode =
+    if (current == CalendarViewMode.YEAR) CalendarViewMode.DAY else current
+
 enum class EditorKind { EVENT, TODO }
 
 enum class EditorFieldError { TITLE_BLANK, END_NOT_AFTER_START, REMINDER_INVALID, RECURRENCE_INVALID }

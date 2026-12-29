@@ -277,9 +277,7 @@ class CalendarViewModel(
 
     fun jumpToDate(date: LocalDate) {
         selectDate(date)
-        if (viewMode.value == CalendarViewMode.YEAR) {
-            viewMode.value = CalendarViewMode.MONTH
-        }
+        viewMode.value = viewModeAfterJump(viewMode.value)
     }
 
     /** 年视图点击某月标题：切到月视图并定位到该月。 */
