@@ -11,6 +11,22 @@ main:
             test -f app/src/main/assets/holidays/2026.json
             test -f README.md
             echo "ZenKit Calendar skeleton OK. Android SDK build will be enabled after zenkit-infra is available."
+    # push 到 main 后自动同步到 GitHub（h1s97x/calendar）
+    # 凭据（GITHUB_USERNAME / GITHUB_TOKEN）存放在密钥仓库 secret-env，通过 imports 引用
+    - name: sync-to-github
+      imports:
+        - https://cnb.cool/h1s97x/secret-env/-/blob/main/env.yml
+      stages:
+        - name: sync to github
+          image: tencentcom/git-sync
+          settings:
+            target_url: https://github.com/h1s97x/calendar.git
+            auth_type: https
+            username: ${GITHUB_USERNAME}
+            password: ${GITHUB_TOKEN}
+            branch: main
+            push_tags: true
+            sync_mode: rebase
   pull_request:
     - name: calendar-pr-skeleton-check
       docker:
