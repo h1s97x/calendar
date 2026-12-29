@@ -20,11 +20,13 @@ import com.zenkit.calendar.domain.event.EventValidationError
 import com.zenkit.calendar.domain.event.EventValidator
 import com.zenkit.calendar.domain.event.RecurrenceExpander
 import com.zenkit.calendar.domain.event.SearchQuery
+import com.zenkit.calendar.domain.holiday.HolidayYear
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
 import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.domain.todo.TodoSort
+import com.zenkit.calendar.data.holiday.HolidayStore
 import com.zenkit.calendar.data.settings.SettingsStore
 import com.zenkit.calendar.domain.todo.TodoValidator
 import com.zenkit.calendar.reminder.ReminderScheduler
@@ -84,6 +86,7 @@ class CalendarViewModel(
     private val labelResolver: CalendarLabelResolver,
     private val reminderScheduler: ReminderScheduler,
     private val settingsStore: SettingsStore,
+    private val holidayStore: HolidayStore,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> LocalDateTime = { LocalDateTime.now(zone) },
 ) : ViewModel() {
@@ -102,6 +105,7 @@ class CalendarViewModel(
     private val settingsOpen = MutableStateFlow(false)
     private val settingsMessage = MutableStateFlow<String?>(null)
     private val weekStartDayFlow = settingsStore.weekStart
+    private val labelsVersion = MutableStateFlow(0)
 
     /** 农历/节气/节假日文字按月缓存，年视图一次要算 300+ 天，避免重复计算。 */
     private val labelCache = HashMap<LocalDate, DayLabel>()
@@ -122,6 +126,7 @@ class CalendarViewModel(
         val month: YearMonth,
         val selected: LocalDate,
         val weekStart: WeekStart,
+        val labelsVersion: Int,
     )
 
     private fun visibleRange(
@@ -146,8 +151,8 @@ class CalendarViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val occurrencesFlow: Flow<OccurrencesPayload> =
-        combine(viewMode, visibleMonth, selectedDate, weekStartDayFlow) { mode, month, selected, weekStart ->
-            ViewKey(mode, month, selected, weekStart)
+        combine(viewMode, visibleMonth, selectedDate, weekStartDayFlow, labelsVersion) { mode, month, selected, weekStart, version ->
+            ViewKey(mode, month, selected, weekStart, version)
         }.flatMapLatest { key ->
             val range = visibleRange(key.mode, key.month, key.selected, key.weekStart)
             eventRepository.observeForRange(range.start, range.end).map { events ->
@@ -500,6 +505,13 @@ class CalendarViewModel(
         settingsStore.setWeekStart(value)
     }
 
+    /** 导入年度节假日 JSON；成功后清空标签缓存并触发界面刷新。 */
+    fun importHolidayJson(json: String): Result<HolidayYear> =
+        holidayStore.importYearJson(json).onSuccess {
+            labelCache.clear()
+            labelsVersion.value += 1
+        }
+
     fun postSettingsMessage(message: String?) {
         settingsMessage.value = message
     }
@@ -664,6 +676,7 @@ class CalendarViewModel(
                     labelResolver = app.labelResolver,
                     reminderScheduler = app.reminderScheduler,
                     settingsStore = app.settingsStore,
+                    holidayStore = app.holidayStore,
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

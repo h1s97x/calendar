@@ -1,7 +1,9 @@
 package com.zenkit.calendar
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.reminder.CalendarNotifications
 import com.zenkit.calendar.ui.BottomTab
@@ -47,6 +50,26 @@ private class HeldScreens {
     var search: SearchUiState? = null
 }
 
+private const val MAX_HOLIDAY_JSON_BYTES = 2 * 1024 * 1024
+
+/** 读取用户选择的本地文件（限制大小，避免异常文件占用内存）。 */
+private fun readTextFile(resolver: ContentResolver, uri: Uri, maxBytes: Int): String {
+    val stream = resolver.openInputStream(uri) ?: error("无法打开所选文件")
+    return stream.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            require(total <= maxBytes) { "文件过大" }
+            out.write(buffer, 0, read)
+        }
+        out.toString(Charsets.UTF_8.name())
+    }
+}
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: CalendarViewModel by viewModels {
@@ -61,9 +84,46 @@ class MainActivity : ComponentActivity() {
         setContent {
             CalendarTheme(darkTheme = isSystemInDarkTheme()) {
                 val state by viewModel.uiState.collectAsState()
+                val context = LocalContext.current
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) { }
+                val holidayPicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument(),
+                ) { uri ->
+                    if (uri != null) {
+                        val message = runCatching {
+                            readTextFile(context.contentResolver, uri, MAX_HOLIDAY_JSON_BYTES)
+                        }.fold(
+                            onSuccess = { text ->
+                                viewModel.importHolidayJson(text).fold(
+                                    onSuccess = { year ->
+                                        context.getString(
+                                            R.string.settings_holiday_imported,
+                                            year.year,
+                                            year.days.size,
+                                        )
+                                    },
+                                    onFailure = { error ->
+                                        context.getString(
+                                            R.string.settings_holiday_failed,
+                                            error.message?.takeIf { it.isNotBlank() }
+                                                ?: context.getString(R.string.settings_import_invalid),
+                                        )
+                                    },
+                                )
+                            },
+                            onFailure = { error ->
+                                context.getString(
+                                    R.string.settings_holiday_failed,
+                                    error.message?.takeIf { it.isNotBlank() }
+                                        ?: context.getString(R.string.settings_import_invalid),
+                                )
+                            },
+                        )
+                        viewModel.postSettingsMessage(message)
+                    }
+                }
                 val requestNotificationPermission = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         !CalendarNotifications.canPostNotifications(this)
@@ -168,7 +228,13 @@ class MainActivity : ComponentActivity() {
                         if (state.settingsOpen) {
                             SettingsDialog(
                                 weekStart = state.weekStartDay,
+                                message = state.settingsMessage,
                                 onSelectWeekStart = viewModel::setWeekStart,
+                                onImportHoliday = {
+                                    holidayPicker.launch(
+                                        arrayOf("application/json", "text/plain", "application/octet-stream"),
+                                    )
+                                },
                                 onDismiss = viewModel::closeSettings,
                             )
                         }

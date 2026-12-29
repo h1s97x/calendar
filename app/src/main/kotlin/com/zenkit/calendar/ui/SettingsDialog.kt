@@ -17,11 +17,13 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.calendar.WeekStart
 
-/** 设置对话框：周起始日（周一 / 周日）。 */
+/** 设置对话框：周起始日（周一 / 周日）与节假日本地导入。 */
 @Composable
 internal fun SettingsDialog(
     weekStart: WeekStart,
+    message: String?,
     onSelectWeekStart: (WeekStart) -> Unit,
+    onImportHoliday: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -57,6 +59,33 @@ internal fun SettingsDialog(
                         text = stringResource(R.string.week_start_sunday),
                         selected = weekStart == WeekStart.SUNDAY,
                         onClick = { onSelectWeekStart(WeekStart.SUNDAY) },
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.settings_holiday_title),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.settings_holiday_desc),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChipButton(
+                        text = stringResource(R.string.settings_import_holiday),
+                        onClick = onImportHoliday,
+                    )
+                }
+                if (!message.isNullOrBlank()) {
+                    Text(
+                        text = message,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.primary,
                     )
                 }
             }

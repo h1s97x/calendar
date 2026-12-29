@@ -205,4 +205,10 @@
     <string name="week_start_monday">周一</string>
     <string name="week_start_sunday">周日</string>
     <string name="cd_settings">设置</string>
+    <string name="settings_holiday_title">节假日数据</string>
+    <string name="settings_holiday_desc">导入 holiday-cn 格式的年度 JSON 文件，覆盖对应年份的内置数据。</string>
+    <string name="settings_import_holiday">导入节假日数据</string>
+    <string name="settings_holiday_imported">已导入 %1$d 年节假日数据（%2$d 条）</string>
+    <string name="settings_holiday_failed">导入失败：%1$s</string>
+    <string name="settings_import_invalid">文件格式不正确</string>
 </resources>
