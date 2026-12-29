@@ -81,6 +81,11 @@ fun EditorScreen(
     val zone = remember { ZoneId.systemDefault() }
     val scheme = MaterialTheme.colorScheme
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scrollState = rememberScrollState()
+    // 校验错误都位于表单上半部：保存失败时自动滚回顶部，避免用户在底部反复点保存却看不到原因。
+    LaunchedEffect(state.errors) {
+        if (state.errors.isNotEmpty()) scrollState.animateScrollTo(0)
+    }
 
     Box(
         modifier = modifier
@@ -169,7 +174,7 @@ fun EditorScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
