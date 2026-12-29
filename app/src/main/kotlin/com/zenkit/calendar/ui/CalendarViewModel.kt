@@ -13,6 +13,7 @@ import com.zenkit.calendar.domain.calendar.WeekStart
 import com.zenkit.calendar.domain.calendar.YearGrid
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventRepository
 import com.zenkit.calendar.domain.event.EventTime
@@ -69,11 +70,16 @@ private data class IcsEventKey(
     val startAt: Long,
     val endAt: Long,
     val allDay: Boolean,
+    val note: String,
+    val location: String,
+    val category: EventCategory,
+    val reminders: List<Int>,
     val recurrence: RecurrenceRule?,
+    val excludedDates: Set<LocalDate>,
 )
 
 private fun CalendarEvent.icsKey(): IcsEventKey =
-    IcsEventKey(title, startAt, endAt, allDay, recurrence)
+    IcsEventKey(title, startAt, endAt, allDay, note, location, category, reminders.sorted(), recurrence, excludedDates)
 
 private val occurrenceOrder: Comparator<EventOccurrence> = compareBy(
     { it.startAt },
