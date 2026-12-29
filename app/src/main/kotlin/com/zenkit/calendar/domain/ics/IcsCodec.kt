@@ -218,7 +218,8 @@ object IcsCodec {
         if (v.isEmpty()) return null
         return runCatching {
             if (!v.contains('T')) {
-                val date = LocalDate.parse(v.take(8), DATE_FMT)
+                if (v.length != 8) return@runCatching null
+                val date = LocalDate.parse(v, DATE_FMT)
                 return@runCatching EventTime.dayStartMillis(date, zone) to true
             }
             val isUtc = v.endsWith("Z")
@@ -331,8 +332,10 @@ object IcsCodec {
                 "EXDATE" -> {
                     for (token in value.split(',')) {
                         val v = token.trim().trim('"')
-                        if (v.length >= 8) {
-                            runCatching { LocalDate.parse(v.take(8), DATE_FMT) }.getOrNull()?.let { excluded += it }
+                        if (v.isEmpty()) continue
+                        // 兼容全天日期、本地时间与 UTC 时间三种写法，并转换到当前时区的日期
+                        parseDateOrTime(v, "", zone)?.let { (millis, _) ->
+                            excluded += EventTime.toLocalDate(millis, zone)
                         }
                     }
                 }

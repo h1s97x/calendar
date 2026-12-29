@@ -181,4 +181,147 @@ class IcsCodecTest {
         assertTrue(emptyCalendar.contains("BEGIN:VCALENDAR"))
         assertTrue(IcsCodec.import(emptyCalendar, shanghai).isEmpty())
     }
+
+    @Test
+    fun `import converts utc exdate to local date and ignores malformed tokens`() {
+        val text = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "DTSTART:20261229T010000Z",
+            "DTEND:20261229T020000Z",
+            "SUMMARY:跨时区重复",
+            "RRULE:FREQ=DAILY",
+            "EXDATE:20261230T200000Z,20261229T170000Z,bad,20261231,202612310",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        val restored = IcsCodec.import(text, shanghai).single()
+        // 20261230T200000Z = 上海 12-31 04:00；20261229T170000Z = 上海 12-30 01:00
+        assertEquals(
+            setOf(LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 31)),
+            restored.excludedDates,
+        )
+    }
+
+    @Test
+    fun `all day excluded dates round trip through exdate value date`() {
+        val event = CalendarEvent(
+            id = 3L,
+            title = "值班",
+            startAt = EventTime.dayStartMillis(LocalDate.of(2026, 12, 28), shanghai),
+            endAt = EventTime.dayStartMillis(LocalDate.of(2026, 12, 29), shanghai),
+            allDay = true,
+            recurrence = RecurrenceRule.WEEKLY,
+            excludedDates = setOf(LocalDate.of(2026, 12, 29), LocalDate.of(2027, 1, 4)),
+        )
+        val text = IcsCodec.export(listOf(event), shanghai)
+        assertTrue(text.contains("EXDATE;VALUE=DATE:20261229"))
+        assertTrue(text.contains("EXDATE;VALUE=DATE:20270104"))
+        val restored = IcsCodec.import(text, shanghai).single()
+        assertEquals(event.excludedDates, restored.excludedDates)
+        assertEquals(event.recurrence, restored.recurrence)
+    }
+
+    @Test
+    fun `rrule with unknown freq is ignored and bad interval falls back to one`() {
+        val text = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "DTSTART:20261229T090000",
+            "SUMMARY:未知频率",
+            "RRULE:FREQ=HOURLY;INTERVAL=2",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20261229T090000",
+            "SUMMARY:非法间隔",
+            "RRULE:FREQ=WEEKLY;INTERVAL=abc",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20261229T090000",
+            "SUMMARY:零间隔带截止",
+            "RRULE:FREQ=DAILY;INTERVAL=0;UNTIL=20270105",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        val parsed = IcsCodec.import(text, shanghai)
+        assertEquals(3, parsed.size)
+        assertNull(parsed[0].recurrence)
+        assertEquals(RecurrenceRule(RecurrenceUnit.WEEK, 1), parsed[1].recurrence)
+        assertEquals(
+            RecurrenceRule(RecurrenceUnit.DAY, 1, LocalDate.of(2027, 1, 5)),
+            parsed[2].recurrence,
+        )
+    }
+
+    @Test
+    fun `missing or earlier dtend falls back to default duration`() {
+        val text = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "DTSTART;VALUE=DATE:20261231",
+            "SUMMARY:全天无结束",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20261231T080000",
+            "SUMMARY:定时无结束",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20261231T090000",
+            "DTEND:20261231T080000",
+            "SUMMARY:结束早于开始",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        val parsed = IcsCodec.import(text, shanghai)
+        assertEquals(3, parsed.size)
+        assertEquals(
+            EventTime.dayStartMillis(LocalDate.of(2027, 1, 1), shanghai),
+            parsed[0].endAt,
+        )
+        assertEquals(millis(LocalDate.of(2026, 12, 31), 9), parsed[1].endAt)
+        assertEquals(millis(LocalDate.of(2026, 12, 31), 10), parsed[2].endAt)
+    }
+
+    @Test
+    fun `triggers round trip days hours and combined formats`() {
+        val event = CalendarEvent(
+            title = "提醒格式",
+            startAt = millis(LocalDate.of(2026, 12, 29), 9),
+            endAt = millis(LocalDate.of(2026, 12, 29), 10),
+            reminders = listOf(0, 15, 60, 90, 1440, 2880),
+        )
+        val text = IcsCodec.export(listOf(event), shanghai)
+        assertTrue(text.contains("TRIGGER:-PT0M"))
+        assertTrue(text.contains("TRIGGER:-PT15M"))
+        assertTrue(text.contains("TRIGGER:-PT1H"))
+        assertTrue(text.contains("TRIGGER:-PT1H30M"))
+        assertTrue(text.contains("TRIGGER:-P1D"))
+        assertTrue(text.contains("TRIGGER:-P2D"))
+        assertEquals(event.reminders, IcsCodec.import(text, shanghai).single().reminders)
+    }
+
+    @Test
+    fun `absolute and positive triggers are ignored`() {
+        val text = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "DTSTART:20261229T090000",
+            "SUMMARY:过滤触发器",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER;VALUE=DATE-TIME:20261229T080000Z",
+            "END:VALARM",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER:+PT5M",
+            "END:VALARM",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER:-PT5M",
+            "END:VALARM",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        assertEquals(listOf(5), IcsCodec.import(text, shanghai).single().reminders)
+    }
 }
