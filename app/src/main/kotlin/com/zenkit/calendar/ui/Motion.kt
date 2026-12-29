@@ -38,6 +38,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 /** 全 App 统一的动效节奏：页面切换轻快、按压回弹紧致、大场景不过冲。 */
 internal object CalendarMotion {
@@ -53,8 +58,10 @@ internal object CalendarMotion {
 }
 
 /**
- * 统一的可点击容器：外圈按压缩放 + 圆角裁剪 + 背景 + 水波纹 + 触感反馈。
+ * 统一的可点击容器：外圈按压缩放 + 圆角裁剪 + 背景 + 水波纹 + 触感反馈 + 无障碍语义。
  * 调用方在末尾追加 `.padding(...)` 即可让点击热区覆盖整块。
+ * [role] 默认按普通按钮朗读；可选单选/页签类控件传 [Role.RadioButton]/[Role.Tab]，
+ * 并通过 [selected]（选中态）或 [toggle]（开关态）让读屏播报当前状态。
  */
 @Composable
 internal fun Modifier.tappable(
@@ -66,6 +73,9 @@ internal fun Modifier.tappable(
     haptic: HapticFeedbackType? = HapticFeedbackType.TextHandleMove,
     onClickLabel: String? = null,
     border: BorderStroke? = null,
+    role: Role? = Role.Button,
+    selected: Boolean? = null,
+    toggle: ToggleableState? = null,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -83,11 +93,22 @@ internal fun Modifier.tappable(
         .then(if (border != null) Modifier.border(border, shape) else Modifier)
         .clip(shape)
         .background(backgroundColor)
+        .then(
+            if (selected != null || toggle != null) {
+                Modifier.semantics {
+                    if (selected != null) this.selected = selected
+                    if (toggle != null) toggleableState = toggle
+                }
+            } else {
+                Modifier
+            },
+        )
         .clickable(
             interactionSource = interaction,
             indication = ripple(),
             enabled = enabled,
             onClickLabel = onClickLabel,
+            role = role,
         ) {
             if (haptic != null) haptics.performHapticFeedback(haptic)
             onClick()

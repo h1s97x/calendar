@@ -21,6 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,7 +67,11 @@ internal fun MiniMonthCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onSelectMonth)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.cd_open_month, yearMonth.monthValue),
+                        role = Role.Button,
+                        onClick = onSelectMonth,
+                    )
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -122,6 +129,7 @@ private fun MiniDayCell(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val pickLabel = stringResource(R.string.cd_select_date, cell.date.monthValue, cell.date.dayOfMonth)
     val primary = scheme.primary
     val isWeekend = cell.date.dayOfWeek.value >= 6
     val todayVisible = cell.isToday && cell.inCurrentMonth
@@ -158,7 +166,12 @@ private fun MiniDayCell(
                     else -> Color.Transparent
                 },
             )
-            .clickable(onClick = onClick),
+            .semantics { selected = isSelected }
+            .clickable(
+                onClickLabel = pickLabel,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(

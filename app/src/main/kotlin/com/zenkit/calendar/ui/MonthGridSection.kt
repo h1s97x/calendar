@@ -171,13 +171,16 @@ private fun DayCell(
 
     Box(
         modifier = modifier
-            .height(56.dp)
+            .height(cellHeight.dp)
             .padding(2.dp)
             .tappable(
                 onClick = onClick,
                 shape = RoundedCornerShape(16.dp),
                 backgroundColor = bg,
                 pressedScale = 0.92f,
+                onClickLabel = pickLabel,
+                role = Role.RadioButton,
+                selected = selected,
             ),
     ) {
         Column(

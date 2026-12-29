@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ internal fun WeekStrip(
         ) {
             days.forEachIndexed { index, day ->
                 val selected = day.date == selectedDate
+                val pickLabel = stringResource(R.string.cd_select_date, day.date.monthValue, day.date.dayOfMonth)
                 val bg by animateColorAsState(
                     targetValue = when {
                         selected -> scheme.primary
@@ -90,6 +92,9 @@ internal fun WeekStrip(
                             shape = RoundedCornerShape(16.dp),
                             backgroundColor = bg,
                             pressedScale = 0.92f,
+                            onClickLabel = pickLabel,
+                            role = Role.Tab,
+                            selected = selected,
                         )
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -175,6 +180,11 @@ internal fun WeekAgendaSection(
                             onClick = { onSelectDate(day.date) },
                             shape = RoundedCornerShape(12.dp),
                             pressedScale = 0.98f,
+                            onClickLabel = stringResource(
+                                R.string.cd_select_date,
+                                day.date.monthValue,
+                                day.date.dayOfMonth,
+                            ),
                         )
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

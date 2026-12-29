@@ -125,6 +125,8 @@ internal fun SelectChip(
                 shape = CalendarShapes.Pill,
                 backgroundColor = if (selected) scheme.primary else scheme.surfaceContainerHigh,
                 pressedScale = 0.94f,
+                role = Role.RadioButton,
+                selected = selected,
             )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -257,6 +259,8 @@ internal fun <T> SegmentedControl(
                             onClick = { if (!isSelected) onSelect(option) },
                             shape = CalendarShapes.Pill,
                             pressedScale = 0.96f,
+                            role = Role.Tab,
+                            selected = isSelected,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -340,6 +344,8 @@ private fun BottomTabItem(
                 shape = CalendarShapes.Pill,
                 backgroundColor = if (selected) scheme.primaryContainer else Color.Transparent,
                 pressedScale = 0.96f,
+                role = Role.Tab,
+                selected = selected,
             )
             .padding(vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,

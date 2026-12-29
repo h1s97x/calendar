@@ -33,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -912,7 +914,7 @@ private fun IntervalStepButton(
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(40.dp)
             .tappable(
                 onClick = onClick,
                 shape = RoundedCornerShape(12.dp),
@@ -952,6 +954,8 @@ private fun CategoryChip(
                 shape = CalendarShapes.Pill,
                 backgroundColor = if (selected) accent else accent.copy(alpha = 0.16f),
                 pressedScale = 0.94f,
+                role = Role.RadioButton,
+                selected = selected,
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -990,6 +994,8 @@ private fun PriorityChip(
                 shape = CalendarShapes.Pill,
                 backgroundColor = if (selected) accent else accent.copy(alpha = 0.16f),
                 pressedScale = 0.94f,
+                role = Role.RadioButton,
+                selected = selected,
             )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
