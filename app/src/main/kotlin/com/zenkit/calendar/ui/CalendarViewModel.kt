@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.zenkit.calendar.CalendarApplication
+import com.zenkit.calendar.data.holiday.HolidayStore
+import com.zenkit.calendar.data.settings.SettingsStore
 import com.zenkit.calendar.domain.calendar.CalendarLabelResolver
 import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.MonthCell
@@ -28,11 +30,9 @@ import com.zenkit.calendar.domain.ics.IcsCodec
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
-import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.domain.todo.TodoRepeatRules
+import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.domain.todo.TodoSort
-import com.zenkit.calendar.data.holiday.HolidayStore
-import com.zenkit.calendar.data.settings.SettingsStore
 import com.zenkit.calendar.domain.todo.TodoValidator
 import com.zenkit.calendar.reminder.ReminderScheduler
 import com.zenkit.calendar.widget.CalendarWidgets

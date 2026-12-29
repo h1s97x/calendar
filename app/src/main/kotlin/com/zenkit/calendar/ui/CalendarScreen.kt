@@ -45,7 +45,6 @@ import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.HolidayBadge
 import com.zenkit.calendar.domain.calendar.MonthCell
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
-import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventText
 import com.zenkit.calendar.domain.event.EventTime

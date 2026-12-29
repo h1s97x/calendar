@@ -4,12 +4,12 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,8 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -123,12 +123,13 @@ internal fun viewSwitchTransition(): ContentTransform =
 /** 翻页：按方向水平滑入滑出，配合淡入淡出。 */
 internal fun pageTurnTransition(forward: Boolean): ContentTransform {
     val dir = if (forward) 1 else -1
-    return (slideInHorizontally(
+    val enter = slideInHorizontally(
         animationSpec = tween(CalendarMotion.PageMillis, easing = CalendarMotion.enterEasing),
-    ) { width -> dir * width / 4 } + fadeIn(CalendarMotion.fadeIn)) togetherWith
-        (slideOutHorizontally(
-            animationSpec = tween(CalendarMotion.PageMillis - 40, easing = CalendarMotion.exitEasing),
-        ) { width -> -dir * width / 5 } + fadeOut(tween(140, easing = CalendarMotion.exitEasing)))
+    ) { width -> dir * width / 4 } + fadeIn(CalendarMotion.fadeIn)
+    val exit = slideOutHorizontally(
+        animationSpec = tween(CalendarMotion.PageMillis - 40, easing = CalendarMotion.exitEasing),
+    ) { width -> -dir * width / 5 } + fadeOut(tween(140, easing = CalendarMotion.exitEasing))
+    return enter togetherWith exit
 }
 
 /** 屏幕级浮层转场：编辑器像底部弹层一样整块从底部升起/降下，搜索从上方轻落。 */

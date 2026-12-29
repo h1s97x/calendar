@@ -8,22 +8,20 @@ import com.nlf.calendar.Solar
  */
 class LunarJavaProvider : LunarProvider {
 
-    override fun lunarOf(year: Int, month: Int, day: Int): LunarInfo? {
-        return runCatching {
-            val lunar = Solar.fromYmd(year, month, day).lunar
-            LunarInfo(
-                year = lunar.year,
-                month = lunar.month,
-                day = lunar.day,
-                yearGanZhi = lunar.yearInGanZhi,
-                zodiac = lunar.yearShengXiao,
-                monthName = lunar.monthInChinese,
-                dayName = lunar.dayInChinese,
-                solarTerm = lunar.jieQi.takeIf { it.isNotBlank() },
-                festivals = lunar.festivals.filter { it in LUNAR_FESTIVALS },
-            )
-        }.getOrNull()
-    }
+    override fun lunarOf(year: Int, month: Int, day: Int): LunarInfo? = runCatching {
+        val lunar = Solar.fromYmd(year, month, day).lunar
+        LunarInfo(
+            year = lunar.year,
+            month = lunar.month,
+            day = lunar.day,
+            yearGanZhi = lunar.yearInGanZhi,
+            zodiac = lunar.yearShengXiao,
+            monthName = lunar.monthInChinese,
+            dayName = lunar.dayInChinese,
+            solarTerm = lunar.jieQi.takeIf { it.isNotBlank() },
+            festivals = lunar.festivals.filter { it in LUNAR_FESTIVALS },
+        )
+    }.getOrNull()
 
     companion object {
         /** 只保留常见的农历节日，避免“龙头节”等次要节日抢占格子文字。 */
