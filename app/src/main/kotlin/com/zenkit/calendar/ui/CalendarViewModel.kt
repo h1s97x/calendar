@@ -116,10 +116,13 @@ class CalendarViewModel(
     private val reminderScheduler: ReminderScheduler,
     private val settingsStore: SettingsStore,
     private val holidayStore: HolidayStore,
-    private val zone: ZoneId = ZoneId.systemDefault(),
-    private val now: () -> LocalDateTime = { LocalDateTime.now(zone) },
+    private val zoneProvider: () -> ZoneId = { ZoneId.systemDefault() },
+    private val now: () -> LocalDateTime = { LocalDateTime.now(zoneProvider()) },
     private val onWidgetsRefresh: () -> Unit = {},
 ) : ViewModel() {
+
+    /** 当前界面使用的时区；运行期间系统时区变化时由 [refreshToday] 同步更新。 */
+    private var zone: ZoneId = zoneProvider()
 
     private val todayFlow = MutableStateFlow(now().toLocalDate())
     private val visibleMonth = MutableStateFlow(YearMonth.from(todayFlow.value))
@@ -136,6 +139,7 @@ class CalendarViewModel(
     private val settingsMessage = MutableStateFlow<String?>(null)
     private val weekStartDayFlow = settingsStore.weekStart
     private val labelsVersion = MutableStateFlow(0)
+    private val zoneVersion = MutableStateFlow(0)
 
     /** 农历/节气/节假日文字按月缓存，年视图一次要算 300+ 天，避免重复计算。 */
     private val labelCache = HashMap<LocalDate, DayLabel>()
@@ -157,6 +161,7 @@ class CalendarViewModel(
         val selected: LocalDate,
         val weekStart: WeekStart,
         val labelsVersion: Int,
+        val zoneVersion: Int,
     )
 
     private fun visibleRange(
@@ -181,8 +186,14 @@ class CalendarViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val occurrencesFlow: Flow<OccurrencesPayload> =
-        combine(viewMode, visibleMonth, selectedDate, weekStartDayFlow, labelsVersion) { mode, month, selected, weekStart, version ->
-            ViewKey(mode, month, selected, weekStart, version)
+        combine(
+            viewMode,
+            visibleMonth,
+            selectedDate,
+            weekStartDayFlow,
+            combine(labelsVersion, zoneVersion) { labels, zone -> labels to zone },
+        ) { mode, month, selected, weekStart, version ->
+            ViewKey(mode, month, selected, weekStart, version.first, version.second)
         }.flatMapLatest { key ->
             val range = visibleRange(key.mode, key.month, key.selected, key.weekStart)
             eventRepository.observeForRange(range.start, range.end).map { events ->
@@ -299,9 +310,18 @@ class CalendarViewModel(
     // ---------- 日历导航 ----------
 
     fun refreshToday() {
+        val currentZone = zoneProvider()
+        val zoneChanged = currentZone != zone
+        if (zoneChanged) {
+            zone = currentZone
+            zoneVersion.value += 1
+        }
         val date = now().toLocalDate()
-        if (date != todayFlow.value) {
+        val dateChanged = date != todayFlow.value
+        if (dateChanged) {
             todayFlow.value = date
+        }
+        if (zoneChanged || dateChanged) {
             onWidgetsRefresh()
         }
     }
