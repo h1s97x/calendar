@@ -59,9 +59,10 @@ data class EditorState(
     val recurrenceInterval: Int = 1,
     val recurrenceUntil: LocalDate? = null,
     val excludedDates: Set<LocalDate> = emptySet(),
-    /** 从某次发生进入编辑时为该次发生的日期与序号；null = 编辑整个系列 / 新建。 */
+    /** 从某次发生进入编辑时为该次发生的日期、序号与原始开始时间；occurrenceDate 为 null 表示编辑整个系列 / 新建。 */
     val occurrenceDate: LocalDate? = null,
     val occurrenceIndex: Int = 0,
+    val occurrenceStartAt: Long = 0L,
     // 待办字段
     val dueDate: LocalDate? = null,
     val priority: TodoPriority = TodoPriority.NONE,
@@ -148,6 +149,7 @@ data class EditorState(
             endAt = occurrence.endAt,
             occurrenceDate = EventTime.toLocalDate(occurrence.startAt, zone),
             occurrenceIndex = occurrence.index,
+            occurrenceStartAt = occurrence.startAt,
         )
 
         fun forNewTodo(dueDate: LocalDate?): EditorState =

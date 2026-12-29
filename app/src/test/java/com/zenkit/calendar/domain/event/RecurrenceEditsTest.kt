@@ -104,6 +104,74 @@ class RecurrenceEditsTest {
     }
 
     @Test
+    fun `all scope save keeps series base and applies time delta`() {
+        val original = dailyEvent(excluded = setOf(LocalDate.of(2026, 12, 30)))
+        val occurrenceStart = millisAt(LocalDate.of(2026, 12, 29), 9)
+        val draft = original.copy(
+            title = "站会（改）",
+            startAt = millisAt(LocalDate.of(2026, 12, 29), 10),
+            endAt = millisAt(LocalDate.of(2026, 12, 29), 12),
+        )
+        val saved = RecurrenceEdits.applyAllScope(original, draft, occurrenceStart, zone)
+        assertEquals(original.id, saved.id)
+        assertEquals("站会（改）", saved.title)
+        assertEquals(millisAt(base, 10), saved.startAt)
+        assertEquals(millisAt(base, 12), saved.endAt)
+        assertEquals(original.recurrence, saved.recurrence)
+        assertEquals(original.excludedDates, saved.excludedDates)
+        val occurrences = RecurrenceExpander.occurrencesInRange(
+            event = saved,
+            rangeStart = millisAt(base, 0),
+            rangeEnd = millisAt(LocalDate.of(2026, 12, 31), 0),
+            zone = zone,
+        )
+        assertEquals(
+            listOf(LocalDate.of(2026, 12, 28), LocalDate.of(2026, 12, 29)),
+            occurrences.map { EventTime.toLocalDate(it.startAt, zone) },
+        )
+        assertEquals(millisAt(base, 10), occurrences.first().startAt)
+        assertEquals(millisAt(base, 12), occurrences.first().endAt)
+    }
+
+    @Test
+    fun `all scope title only edit leaves series timestamps untouched`() {
+        val original = dailyEvent()
+        val occurrenceStart = millisAt(LocalDate.of(2027, 1, 3), 9)
+        val draft = original.copy(
+            title = "改名",
+            startAt = occurrenceStart,
+            endAt = occurrenceStart + 3_600_000L,
+        )
+        val saved = RecurrenceEdits.applyAllScope(original, draft, occurrenceStart, zone)
+        assertEquals(original.startAt, saved.startAt)
+        assertEquals(original.endAt, saved.endAt)
+        assertEquals("改名", saved.title)
+    }
+
+    @Test
+    fun `all scope all day edit shifts base by day delta and span`() {
+        val original = CalendarEvent(
+            id = 7L,
+            title = "出差",
+            startAt = EventTime.dayStartMillis(LocalDate.of(2026, 12, 28), zone),
+            endAt = EventTime.dayStartMillis(LocalDate.of(2026, 12, 31), zone),
+            allDay = true,
+            recurrence = RecurrenceRule.WEEKLY,
+        )
+        // index=1 的发生为 2027-01-04 ~ 2027-01-07；改成 2027-01-11 ~ 2027-01-14（仍 3 天）
+        val occurrenceStart = EventTime.dayStartMillis(LocalDate.of(2027, 1, 4), zone)
+        val draft = original.copy(
+            startAt = EventTime.dayStartMillis(LocalDate.of(2027, 1, 11), zone),
+            endAt = EventTime.dayStartMillis(LocalDate.of(2027, 1, 14), zone),
+        )
+        val saved = RecurrenceEdits.applyAllScope(original, draft, occurrenceStart, zone)
+        assertEquals(EventTime.dayStartMillis(LocalDate.of(2027, 1, 4), zone), saved.startAt)
+        assertEquals(EventTime.dayStartMillis(LocalDate.of(2027, 1, 7), zone), saved.endAt)
+        assertEquals(original.id, saved.id)
+        assertEquals(original.recurrence, saved.recurrence)
+    }
+
+    @Test
     fun `ics round trip keeps excluded dates`() {
         val event = dailyEvent(excluded = setOf(LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 31)))
         val ics = IcsCodec.export(listOf(event), zone, nowMillis = millisAt(base, 12))

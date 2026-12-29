@@ -508,13 +508,19 @@ class CalendarViewModel(
         val occurrenceDate = current.occurrenceDate ?: return
         when (scope) {
             EditScope.ALL -> {
-                val savedId = eventRepository.save(draft)
-                val saved = draft.copy(id = savedId)
-                reminderScheduler.schedule(saved)
+                val original = eventRepository.findById(draft.id) ?: return finishScope()
+                val saved = RecurrenceEdits.applyAllScope(
+                    original = original,
+                    draft = draft,
+                    occurrenceStartAt = current.occurrenceStartAt,
+                    zone = zone,
+                )
+                val savedId = eventRepository.save(saved)
+                reminderScheduler.schedule(saved.copy(id = savedId))
             }
 
             EditScope.THIS_OCCURRENCE -> {
-                val original = eventRepository.findById(draft.id) ?: return
+                val original = eventRepository.findById(draft.id) ?: return finishScope()
                 val updated = original.copy(excludedDates = original.excludedDates + occurrenceDate)
                 eventRepository.save(updated)
                 reminderScheduler.schedule(updated)
@@ -524,7 +530,7 @@ class CalendarViewModel(
             }
 
             EditScope.THIS_AND_FUTURE -> {
-                val original = eventRepository.findById(draft.id) ?: return
+                val original = eventRepository.findById(draft.id) ?: return finishScope()
                 val rule = original.recurrence
                 val prev = rule?.let {
                     RecurrenceEdits.previousOccurrenceDate(
@@ -548,8 +554,7 @@ class CalendarViewModel(
                 }
             }
         }
-        editor.value = null
-        onWidgetsRefresh()
+        finishScope()
     }
 
     private suspend fun applyEventDeleteWithScope(current: EditorState, scope: EditScope) {
@@ -562,14 +567,14 @@ class CalendarViewModel(
             }
 
             EditScope.THIS_OCCURRENCE -> {
-                val original = eventRepository.findById(id) ?: return
+                val original = eventRepository.findById(id) ?: return finishScope()
                 val updated = original.copy(excludedDates = original.excludedDates + occurrenceDate)
                 eventRepository.save(updated)
                 reminderScheduler.schedule(updated)
             }
 
             EditScope.THIS_AND_FUTURE -> {
-                val original = eventRepository.findById(id) ?: return
+                val original = eventRepository.findById(id) ?: return finishScope()
                 val rule = original.recurrence
                 val prev = rule?.let {
                     RecurrenceEdits.previousOccurrenceDate(
@@ -589,6 +594,10 @@ class CalendarViewModel(
                 }
             }
         }
+        finishScope()
+    }
+
+    private fun finishScope() {
         editor.value = null
         onWidgetsRefresh()
     }

@@ -181,4 +181,42 @@ object RecurrenceEdits {
 
     /** 判断某个事件是否为可做范围选择的重复日程（有重复规则且 startAt 与指定发生时间一致时可视为某一次）。 */
     fun isRecurring(event: CalendarEvent): Boolean = event.recurrence != null
+
+    /**
+     * 「全部日程」范围保存：以原系列为基准，只把本次编辑的起止时间变化应用到系列基准时间上，
+     * 保留原系列的起始日期与排除日期，避免把系列锚点改成所选发生日期而丢掉更早的发生。
+     * [occurrenceStartAt] 为进入编辑时该次发生的原始开始时间。
+     */
+    fun applyAllScope(
+        original: CalendarEvent,
+        draft: CalendarEvent,
+        occurrenceStartAt: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): CalendarEvent {
+        if (draft.allDay) {
+            val oldDate = EventTime.toLocalDate(occurrenceStartAt, zone)
+            val newDate = EventTime.toLocalDate(draft.startAt, zone)
+            val shiftDays = ChronoUnit.DAYS.between(oldDate, newDate)
+            val baseDate = EventTime.toLocalDate(original.startAt, zone).plusDays(shiftDays)
+            val spanDays = ChronoUnit.DAYS.between(
+                newDate,
+                EventTime.toLocalDate(draft.endAt, zone),
+            ).coerceAtLeast(1L)
+            return draft.copy(
+                id = original.id,
+                startAt = EventTime.dayStartMillis(baseDate, zone),
+                endAt = EventTime.dayStartMillis(baseDate.plusDays(spanDays), zone),
+                excludedDates = original.excludedDates,
+            )
+        }
+        val startDelta = draft.startAt - occurrenceStartAt
+        val durationMillis = (draft.endAt - draft.startAt).coerceAtLeast(1L)
+        val newStart = original.startAt + startDelta
+        return draft.copy(
+            id = original.id,
+            startAt = newStart,
+            endAt = newStart + durationMillis,
+            excludedDates = original.excludedDates,
+        )
+    }
 }
