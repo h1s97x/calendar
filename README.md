@@ -66,10 +66,10 @@
 
 ## 构建
 
-需要 JDK 17、Android SDK（compileSdk 36）以及共享模块 `zenkit-common` 仓库：
+需要 JDK 17 与 Android SDK（compileSdk 36）。项目依赖共享库 `zenkit-common`（JitPack 坐标 `com.github.h1s97x:common:v0.1.0`，仓库 `https://jitpack.io`，首次解析需要联网）。如果本地有 zenkit-common 源码，可加 `-PzenkitCommonPath=<zenkit-common 目录>` 以源码方式一起构建。
 
 ```bash
-./gradlew :app:assembleDebug -PzenkitCommonPath=../zenkit-common
+./gradlew :app:assembleDebug
 ```
 
 生成的安装包位于 `app/build/outputs/apk/debug/app-debug.apk`，可直接安装到 Android 8.0 及以上的设备。
@@ -77,7 +77,7 @@
 运行单元测试：
 
 ```bash
-./gradlew :app:testDebugUnitTest -PzenkitCommonPath=../zenkit-common
+./gradlew :app:testDebugUnitTest
 ```
 
 ## 权限与隐私
