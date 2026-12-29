@@ -153,7 +153,7 @@ internal fun WeekStrip(
 internal fun WeekAgendaSection(
     days: List<WeekAgendaDay>,
     onSelectDate: (LocalDate) -> Unit,
-    onEditEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val weekdays = stringArrayResource(R.array.weekday_full)
@@ -239,7 +239,7 @@ internal fun WeekAgendaSection(
                                 event = occurrence.event,
                                 startAt = occurrence.startAt,
                                 endAt = occurrence.endAt,
-                                onClick = { onEditEvent(occurrence.event) },
+                                onClick = { onEditEvent(occurrence) },
                             )
                         }
                     }
@@ -254,7 +254,7 @@ internal fun WeekAgendaSection(
 internal fun DayTimelineSection(
     allDayOccurrences: List<EventOccurrence>,
     timelineHours: List<DayTimelineHour>,
-    onEditEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -271,7 +271,7 @@ internal fun DayTimelineSection(
                         event = occurrence.event,
                         startAt = occurrence.startAt,
                         endAt = occurrence.endAt,
-                        onClick = { onEditEvent(occurrence.event) },
+                        onClick = { onEditEvent(occurrence) },
                     )
                 }
             }
@@ -318,7 +318,7 @@ internal fun DayTimelineSection(
                                         event = occurrence.event,
                                         startAt = occurrence.startAt,
                                         endAt = occurrence.endAt,
-                                        onClick = { onEditEvent(occurrence.event) },
+                                        onClick = { onEditEvent(occurrence) },
                                     )
                                 }
                             }

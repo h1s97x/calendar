@@ -93,7 +93,7 @@ fun CalendarScreen(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onNewEvent: () -> Unit,
-    onEditEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val holder = remember { ViewSnapshots() }
@@ -223,7 +223,7 @@ private fun MonthContent(
     holder: ViewSnapshots,
     forward: Boolean,
     onSelectDate: (LocalDate) -> Unit,
-    onEditEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -277,7 +277,7 @@ private fun MonthContent(
                     event = occurrence.event,
                     startAt = occurrence.startAt,
                     endAt = occurrence.endAt,
-                    onClick = { onEditEvent(occurrence.event) },
+                    onClick = { onEditEvent(occurrence) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -294,7 +294,7 @@ private fun WeekContent(
     holder: ViewSnapshots,
     forward: Boolean,
     onSelectDate: (LocalDate) -> Unit,
-    onEditEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
 ) {
     val hasEvents = weekAgenda.any { it.occurrences.isNotEmpty() }
     LazyColumn(
@@ -342,7 +342,7 @@ private fun DayContent(
     weekDays: List<WeekDayUi>,
     holder: ViewSnapshots,
     onSelectDate: (LocalDate) -> Unit,
-    onEditEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

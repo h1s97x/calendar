@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
                                             onOpenSearch = viewModel::openSearch,
                                             onOpenSettings = viewModel::openSettings,
                                             onNewEvent = viewModel::newEvent,
-                                            onEditEvent = viewModel::editEvent,
+                                            onEditEvent = viewModel::editOccurrence,
                                         )
 
                                         BottomTab.TODO -> TodoScreen(
@@ -282,6 +282,8 @@ class MainActivity : ComponentActivity() {
                                     onCancelDelete = viewModel::cancelDelete,
                                     onConfirmDelete = viewModel::confirmDelete,
                                     onReminderEnabled = requestNotificationPermission,
+                                    onChooseScope = viewModel::chooseScope,
+                                    onCancelScope = viewModel::cancelScope,
                                 )
                             }
                         }

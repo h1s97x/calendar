@@ -7,6 +7,7 @@ import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventOccurrence
+import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.RecurrencePreset
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
@@ -32,6 +33,12 @@ internal fun viewModeAfterJump(current: CalendarViewMode): CalendarViewMode =
 
 enum class EditorKind { EVENT, TODO }
 
+/** 重复日程编辑 / 删除的作用范围。 */
+enum class EditScope { THIS_OCCURRENCE, THIS_AND_FUTURE, ALL }
+
+/** 重复日程范围弹窗待执行的动作。 */
+enum class ScopeAction { SAVE, DELETE }
+
 enum class EditorFieldError { TITLE_BLANK, END_NOT_AFTER_START, REMINDER_INVALID, RECURRENCE_INVALID }
 
 /** 新建 / 编辑页统一状态：日程与待办双轨，新建时可切换类型。 */
@@ -51,6 +58,10 @@ data class EditorState(
     val recurrenceUnit: RecurrenceUnit = RecurrenceUnit.DAY,
     val recurrenceInterval: Int = 1,
     val recurrenceUntil: LocalDate? = null,
+    val excludedDates: Set<LocalDate> = emptySet(),
+    /** 从某次发生进入编辑时为该次发生的日期与序号；null = 编辑整个系列 / 新建。 */
+    val occurrenceDate: LocalDate? = null,
+    val occurrenceIndex: Int = 0,
     // 待办字段
     val dueDate: LocalDate? = null,
     val priority: TodoPriority = TodoPriority.NONE,
@@ -59,9 +70,12 @@ data class EditorState(
     // 校验与确认
     val errors: Set<EditorFieldError> = emptySet(),
     val showDeleteConfirm: Boolean = false,
+    val pendingScope: ScopeAction? = null,
 ) {
     val isEditing: Boolean get() = id != null
     val isEvent: Boolean get() = kind == EditorKind.EVENT
+    val isRecurringOccurrence: Boolean
+        get() = kind == EditorKind.EVENT && id != null && occurrenceDate != null
 
     fun recurrenceRule(): RecurrenceRule? = when (recurrencePreset) {
         RecurrencePreset.NONE -> null
@@ -87,6 +101,7 @@ data class EditorState(
         category = category,
         reminders = reminders.filter { it >= 0 }.distinct().sorted(),
         recurrence = recurrenceRule(),
+        excludedDates = excludedDates,
     )
 
     fun toTodo(): Todo = Todo(
@@ -120,8 +135,20 @@ data class EditorState(
                 recurrenceUnit = rule?.unit ?: RecurrenceUnit.DAY,
                 recurrenceInterval = rule?.interval ?: 1,
                 recurrenceUntil = rule?.until,
+                excludedDates = event.excludedDates,
             )
         }
+
+        fun forOccurrence(
+            event: CalendarEvent,
+            occurrence: EventOccurrence,
+            zone: java.time.ZoneId,
+        ): EditorState = forEvent(event).copy(
+            startAt = occurrence.startAt,
+            endAt = occurrence.endAt,
+            occurrenceDate = EventTime.toLocalDate(occurrence.startAt, zone),
+            occurrenceIndex = occurrence.index,
+        )
 
         fun forNewTodo(dueDate: LocalDate?): EditorState =
             EditorState(kind = EditorKind.TODO, dueDate = dueDate)

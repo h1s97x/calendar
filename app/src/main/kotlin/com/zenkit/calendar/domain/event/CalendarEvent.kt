@@ -30,6 +30,8 @@ data class CalendarEvent(
     val reminders: List<Int> = emptyList(),
     /** 重复规则，null = 不重复。 */
     val recurrence: RecurrenceRule? = null,
+    /** 重复系列中需要跳过的发生日期（仅对该日期的某一次做删除 / 单独修改时记录）。 */
+    val excludedDates: Set<LocalDate> = emptySet(),
 ) {
     val colorArgb: Long get() = category.colorArgb
 }

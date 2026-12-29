@@ -20,6 +20,8 @@ data class EventEntity(
     val recurrenceInterval: Int,
     /** 重复截止日期（epochDay，含当天），null = 一直重复。 */
     val recurrenceUntil: Long?,
+    /** 逗号分隔的跳过日期（epochDay），空串 = 无跳过。 */
+    val excludedDates: String,
     val createdAt: Long,
     val updatedAt: Long,
 )

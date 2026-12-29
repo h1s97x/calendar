@@ -140,11 +140,45 @@ object RecurrenceExpander {
             val start = startAtOf(index)
             if (start >= rangeEnd) break
             val end = endAtOf(index)
-            if (end > rangeStart) {
+            if (end > rangeStart && dateAt(index) !in event.excludedDates) {
                 result += EventOccurrence(event, start, end, index)
             }
             index++
         }
         return result
     }
+}
+
+/** 重复日程按「仅此次 / 此后所有」修改或删除时的纯逻辑辅助。 */
+object RecurrenceEdits {
+
+    /** 第 [index] 次发生（从 0 开始）所属的日期。 */
+    fun occurrenceDate(
+        startAt: Long,
+        rule: RecurrenceRule,
+        index: Int,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): LocalDate {
+        val baseDate = Instant.ofEpochMilli(startAt).atZone(zone).toLocalDate()
+        return when (rule.unit) {
+            RecurrenceUnit.DAY -> baseDate.plusDays(index.toLong() * rule.interval)
+            RecurrenceUnit.WEEK -> baseDate.plusWeeks(index.toLong() * rule.interval)
+            RecurrenceUnit.MONTH -> baseDate.plusMonths(index.toLong() * rule.interval)
+            RecurrenceUnit.YEAR -> baseDate.plusYears(index.toLong() * rule.interval)
+        }
+    }
+
+    /** 第 [index] 次发生之前一次发生的日期；index <= 0 时返回 null（没有更早的发生）。 */
+    fun previousOccurrenceDate(
+        startAt: Long,
+        rule: RecurrenceRule,
+        index: Int,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): LocalDate? {
+        if (index <= 0) return null
+        return occurrenceDate(startAt, rule, index - 1, zone)
+    }
+
+    /** 判断某个事件是否为可做范围选择的重复日程（有重复规则且 startAt 与指定发生时间一致时可视为某一次）。 */
+    fun isRecurring(event: CalendarEvent): Boolean = event.recurrence != null
 }

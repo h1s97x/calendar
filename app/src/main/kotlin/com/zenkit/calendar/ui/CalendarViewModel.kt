@@ -18,6 +18,7 @@ import com.zenkit.calendar.domain.event.EventRepository
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.EventValidationError
 import com.zenkit.calendar.domain.event.EventValidator
+import com.zenkit.calendar.domain.event.RecurrenceEdits
 import com.zenkit.calendar.domain.event.RecurrenceExpander
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.SearchQuery
@@ -393,6 +394,16 @@ class CalendarViewModel(
         editor.value = EditorState.forEvent(event)
     }
 
+    /** 从日历某个具体发生打开编辑：重复日程会携带发生日期与序号，保存/删除时询问范围。 */
+    fun editOccurrence(occurrence: EventOccurrence) {
+        val event = occurrence.event
+        editor.value = if (event.recurrence != null) {
+            EditorState.forOccurrence(event, occurrence, zone)
+        } else {
+            EditorState.forEvent(event)
+        }
+    }
+
     fun newTodo() {
         editor.value = EditorState.forNewTodo(dueDate = todayFlow.value)
     }
@@ -444,28 +455,142 @@ class CalendarViewModel(
             editor.value = current.copy(errors = errors)
             return
         }
+        if (current.isRecurringOccurrence) {
+            editor.value = current.copy(pendingScope = ScopeAction.SAVE)
+            return
+        }
+        viewModelScope.launch { commitSave(current) }
+    }
+
+    private suspend fun commitSave(current: EditorState) {
+        when (current.kind) {
+            EditorKind.EVENT -> {
+                val draft = current.toEvent()
+                val savedId = eventRepository.save(draft)
+                val saved = draft.copy(id = savedId)
+                reminderScheduler.schedule(saved)
+                editor.value = null
+                onWidgetsRefresh()
+            }
+            EditorKind.TODO -> {
+                val existing = current.id?.let { todoRepository.findById(it) }
+                val draft = current.toTodo().copy(
+                    done = existing?.done ?: false,
+                    doneAt = existing?.doneAt,
+                )
+                val savedId = todoRepository.save(draft)
+                reminderScheduler.scheduleTodo(draft.copy(id = savedId))
+                editor.value = null
+            }
+        }
+    }
+
+    /** 重复日程范围弹窗中选择作用范围后执行保存 / 删除。 */
+    fun chooseScope(scope: EditScope) {
+        val current = editor.value ?: return
+        val action = current.pendingScope ?: return
+        if (!current.isRecurringOccurrence) return
+        editor.value = current.copy(pendingScope = null)
         viewModelScope.launch {
-            when (current.kind) {
-                EditorKind.EVENT -> {
-                    val draft = current.toEvent()
-                    val savedId = eventRepository.save(draft)
-                    val saved = draft.copy(id = savedId)
-                    reminderScheduler.schedule(saved)
-                    editor.value = null
-                    onWidgetsRefresh()
-                }
-                EditorKind.TODO -> {
-                    val existing = current.id?.let { todoRepository.findById(it) }
-                    val draft = current.toTodo().copy(
-                        done = existing?.done ?: false,
-                        doneAt = existing?.doneAt,
+            when (action) {
+                ScopeAction.SAVE -> applyEventSaveWithScope(current, scope)
+                ScopeAction.DELETE -> applyEventDeleteWithScope(current, scope)
+            }
+        }
+    }
+
+    fun cancelScope() {
+        editor.update { it?.copy(pendingScope = null) }
+    }
+
+    private suspend fun applyEventSaveWithScope(current: EditorState, scope: EditScope) {
+        val draft = current.toEvent()
+        val occurrenceDate = current.occurrenceDate ?: return
+        when (scope) {
+            EditScope.ALL -> {
+                val savedId = eventRepository.save(draft)
+                val saved = draft.copy(id = savedId)
+                reminderScheduler.schedule(saved)
+            }
+
+            EditScope.THIS_OCCURRENCE -> {
+                val original = eventRepository.findById(draft.id) ?: return
+                val updated = original.copy(excludedDates = original.excludedDates + occurrenceDate)
+                eventRepository.save(updated)
+                reminderScheduler.schedule(updated)
+                val detached = draft.copy(id = 0L, recurrence = null, excludedDates = emptySet())
+                val newId = eventRepository.save(detached)
+                reminderScheduler.schedule(detached.copy(id = newId))
+            }
+
+            EditScope.THIS_AND_FUTURE -> {
+                val original = eventRepository.findById(draft.id) ?: return
+                val rule = original.recurrence
+                val prev = rule?.let {
+                    RecurrenceEdits.previousOccurrenceDate(
+                        original.startAt,
+                        it,
+                        current.occurrenceIndex,
+                        zone,
                     )
-                    val savedId = todoRepository.save(draft)
-                    reminderScheduler.scheduleTodo(draft.copy(id = savedId))
-                    editor.value = null
+                }
+                if (rule == null || prev == null) {
+                    val saved = draft.copy(id = original.id, excludedDates = original.excludedDates)
+                    eventRepository.save(saved)
+                    reminderScheduler.schedule(saved)
+                } else {
+                    val truncated = original.copy(recurrence = rule.copy(until = prev))
+                    eventRepository.save(truncated)
+                    reminderScheduler.schedule(truncated)
+                    val next = draft.copy(id = 0L, excludedDates = emptySet())
+                    val newId = eventRepository.save(next)
+                    reminderScheduler.schedule(next.copy(id = newId))
                 }
             }
         }
+        editor.value = null
+        onWidgetsRefresh()
+    }
+
+    private suspend fun applyEventDeleteWithScope(current: EditorState, scope: EditScope) {
+        val id = current.id ?: return
+        val occurrenceDate = current.occurrenceDate ?: return
+        when (scope) {
+            EditScope.ALL -> {
+                eventRepository.delete(id)
+                reminderScheduler.cancel(id)
+            }
+
+            EditScope.THIS_OCCURRENCE -> {
+                val original = eventRepository.findById(id) ?: return
+                val updated = original.copy(excludedDates = original.excludedDates + occurrenceDate)
+                eventRepository.save(updated)
+                reminderScheduler.schedule(updated)
+            }
+
+            EditScope.THIS_AND_FUTURE -> {
+                val original = eventRepository.findById(id) ?: return
+                val rule = original.recurrence
+                val prev = rule?.let {
+                    RecurrenceEdits.previousOccurrenceDate(
+                        original.startAt,
+                        it,
+                        current.occurrenceIndex,
+                        zone,
+                    )
+                }
+                if (rule == null || prev == null) {
+                    eventRepository.delete(id)
+                    reminderScheduler.cancel(id)
+                } else {
+                    val truncated = original.copy(recurrence = rule.copy(until = prev))
+                    eventRepository.save(truncated)
+                    reminderScheduler.schedule(truncated)
+                }
+            }
+        }
+        editor.value = null
+        onWidgetsRefresh()
     }
 
     fun requestDelete() {
@@ -478,6 +603,10 @@ class CalendarViewModel(
 
     fun confirmDelete() {
         val current = editor.value ?: return
+        if (current.isRecurringOccurrence) {
+            editor.update { it?.copy(showDeleteConfirm = false, pendingScope = ScopeAction.DELETE) }
+            return
+        }
         val id = current.id
         val kind = current.kind
         editor.value = null

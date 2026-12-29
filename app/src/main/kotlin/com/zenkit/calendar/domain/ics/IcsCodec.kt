@@ -80,6 +80,16 @@ object IcsCodec {
                 }
                 line(sb.toString())
             }
+            if (event.excludedDates.isNotEmpty()) {
+                val baseTime = Instant.ofEpochMilli(event.startAt).atZone(zone).toLocalTime()
+                for (date in event.excludedDates.sorted()) {
+                    if (event.allDay) {
+                        line("EXDATE;VALUE=DATE:${date.format(DATE_FMT)}")
+                    } else {
+                        line("EXDATE:${date.atTime(baseTime).format(LOCAL_FMT)}")
+                    }
+                }
+            }
             for (minutes in event.reminders.filter { it >= 0 }.distinct().sorted()) {
                 line("BEGIN:VALARM")
                 line("ACTION:DISPLAY")
@@ -281,6 +291,7 @@ object IcsCodec {
         private var rrule: String? = null
         private var inAlarm: Boolean = false
         private val reminders = ArrayList<Int>()
+        private val excluded = ArrayList<LocalDate>()
 
         fun accept(raw: String) {
             val colon = raw.indexOf(':')
@@ -317,6 +328,14 @@ object IcsCodec {
                     endAllDay = allDay
                 }
                 "RRULE" -> rrule = value
+                "EXDATE" -> {
+                    for (token in value.split(',')) {
+                        val v = token.trim().trim('"')
+                        if (v.length >= 8) {
+                            runCatching { LocalDate.parse(v.take(8), DATE_FMT) }.getOrNull()?.let { excluded += it }
+                        }
+                    }
+                }
             }
         }
 
@@ -345,6 +364,7 @@ object IcsCodec {
                 } ?: EventCategory.DEFAULT,
                 reminders = reminders.distinct().sorted(),
                 recurrence = rrule?.let { parseRRule(it) },
+                excludedDates = excluded.toSet(),
             )
         }
     }

@@ -66,6 +66,11 @@ private fun EventEntity.toDomain(): CalendarEvent = CalendarEvent(
                 until = recurrenceUntil?.let { LocalDate.ofEpochDay(it) },
             )
         },
+    excludedDates = excludedDates
+        .split(',')
+        .mapNotNull { it.trim().toLongOrNull() }
+        .map { LocalDate.ofEpochDay(it) }
+        .toSet(),
 )
 
 private fun CalendarEvent.toEntity(createdAt: Long, updatedAt: Long): EventEntity = EventEntity(
@@ -81,6 +86,7 @@ private fun CalendarEvent.toEntity(createdAt: Long, updatedAt: Long): EventEntit
     recurrenceUnit = recurrence?.unit?.name,
     recurrenceInterval = recurrence?.interval ?: 1,
     recurrenceUntil = recurrence?.until?.toEpochDay(),
+    excludedDates = excludedDates.sorted().joinToString(",") { it.toEpochDay().toString() },
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

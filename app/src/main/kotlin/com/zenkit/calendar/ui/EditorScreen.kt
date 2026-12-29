@@ -76,6 +76,8 @@ fun EditorScreen(
     onCancelDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
     onReminderEnabled: () -> Unit,
+    onChooseScope: (EditScope) -> Unit,
+    onCancelScope: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onClose)
@@ -286,6 +288,93 @@ fun EditorScreen(
                     )
                 }
             },
+        )
+    }
+
+    val pendingScope = state.pendingScope
+    if (pendingScope != null) {
+        AlertDialog(
+            onDismissRequest = onCancelScope,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = scheme.surface,
+            tonalElevation = 0.dp,
+            title = {
+                Text(
+                    text = stringResource(
+                        when (pendingScope) {
+                            ScopeAction.SAVE -> R.string.scope_dialog_title_save
+                            ScopeAction.DELETE -> R.string.scope_dialog_title_delete
+                        },
+                    ),
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.scope_dialog_message),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    ScopeOptionRow(
+                        label = stringResource(R.string.scope_this_occurrence),
+                        onClick = { onChooseScope(EditScope.THIS_OCCURRENCE) },
+                    )
+                    ScopeOptionRow(
+                        label = stringResource(R.string.scope_this_and_future),
+                        onClick = { onChooseScope(EditScope.THIS_AND_FUTURE) },
+                    )
+                    ScopeOptionRow(
+                        label = stringResource(R.string.scope_all),
+                        onClick = { onChooseScope(EditScope.ALL) },
+                        destructive = pendingScope == ScopeAction.DELETE,
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = onCancelScope) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        fontSize = 15.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ScopeOptionRow(
+    label: String,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tappable(
+                onClick = onClick,
+                shape = CalendarShapes.CardSmall,
+                backgroundColor = scheme.surfaceContainerLow,
+                pressedScale = 0.98f,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (destructive) scheme.error else scheme.onSurface,
         )
     }
 }
@@ -662,7 +751,7 @@ private fun EventFields(
         if (state.errors.contains(EditorFieldError.RECURRENCE_INVALID)) {
             ErrorText(stringResource(R.string.error_invalid_recurrence))
         }
-        if (state.isEditing && state.recurrencePreset != RecurrencePreset.NONE) {
+        if (state.isEditing && (state.recurrencePreset != RecurrencePreset.NONE || state.occurrenceDate != null)) {
             Text(
                 text = stringResource(R.string.event_repeat_edit_hint),
                 fontSize = 12.sp,

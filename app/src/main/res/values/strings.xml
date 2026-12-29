@@ -81,7 +81,13 @@
     <string name="event_location_label">地点</string>
     <string name="event_location_hint">添加地点（可选）</string>
     <string name="event_delete">删除日程</string>
-    <string name="event_repeat_edit_hint">修改重复日程将应用于整个系列</string>
+    <string name="event_repeat_edit_hint">保存或删除重复日程时可选择仅此次、此后所有或全部日程</string>
+    <string name="scope_dialog_title_save">保存重复日程</string>
+    <string name="scope_dialog_title_delete">删除重复日程</string>
+    <string name="scope_dialog_message">该日程重复出现，请选择应用范围</string>
+    <string name="scope_this_occurrence">仅此次</string>
+    <string name="scope_this_and_future">此后所有</string>
+    <string name="scope_all">全部日程</string>
 
     <string name="repeat_none">不重复</string>
     <string name="repeat_daily">每天</string>

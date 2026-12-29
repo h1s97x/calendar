@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [EventEntity::class, TodoEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class CalendarDatabase : RoomDatabase() {
@@ -75,6 +75,13 @@ abstract class CalendarDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 → v4：日程表新增重复例外日期字段（逗号分隔 epochDay）。 */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `events` ADD COLUMN `excludedDates` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var instance: CalendarDatabase? = null
 
@@ -85,7 +92,7 @@ abstract class CalendarDatabase : RoomDatabase() {
                     CalendarDatabase::class.java,
                     DB_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }
