@@ -23,7 +23,7 @@
 
 ## 本地基线（2026-12-30）
 
-- `:app:testDebugUnitTest`：22 个测试类、172 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
+- `:app:testDebugUnitTest`：23 个测试类、199 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
 - `:app:assembleDebug`：构建成功，产物 `app/build/outputs/apk/debug/app-debug.apk`。
 - `:app:ktlintCheck`：主源码、单测源码与 Kotlin 脚本均通过，0 项告警。
 - 本地命令：`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck`（未运行 `gradlew --stop`）。
@@ -39,16 +39,17 @@
   ```
 
   报告位置：`app/build/reports/kover/htmlDebug/index.html`、`app/build/reports/kover/reportDebug.xml`。报告任务会自动触发该构建变体的单元测试。
-- 基线（2026-12-30，`:app` debug 变体，172 项 JVM 单元测试）：
+- 基线（2026-12-30，`:app` debug 变体，199 项 JVM 单元测试）：
 
   | 指标 | 已覆盖 / 总数 | 覆盖率 |
   | --- | --- | --- |
-| 行（LINE） | 1121 / 6118 | 18.32% |
-| 指令（INSTRUCTION） | 8500 / 51714 | 16.44% |
-| 分支（BRANCH） | 659 / 2755 | 23.92% |
-| 方法（METHOD） | 233 / 840 | 27.74% |
-| 类（CLASS） | 64 / 180 | 35.56% |
+| 行（LINE） | 1697 / 6132 | 27.67% |
+| 指令（INSTRUCTION） | 12617 / 51728 | 24.39% |
+| 分支（BRANCH） | 798 / 2759 | 28.92% |
+| 方法（METHOD） | 321 / 842 | 38.12% |
+| 类（CLASS） | 98 / 180 | 54.44% |
 
+- 本轮补充：新增 `CalendarViewModelTest`（27 项纯 JVM 单测，覆盖月/周/日/年视图切换、日期导航、搜索、编辑器新建/编辑/校验/保存、重复事件作用域（ALL / THIS_OCCURRENCE / THIS_AND_FUTURE）、删除作用域、待办流转、设置与 ICS / 节假日导入导出），并补充 coroutines-test 与 mockito-core 测试依赖；未改动生产代码。
 - 说明：当前只统计本地 JVM 单元测试（不含 `androidTest` / 真机插桩测试），统计范围包含 Compose UI、Room/KSP 生成代码与 `BuildConfig` 等；本基线用于后续趋势对比，暂未配置 `koverVerify` 门禁阈值。
 
 ## 静态检查（ktlint）
