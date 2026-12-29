@@ -91,6 +91,7 @@ fun CalendarScreen(
     onToday: () -> Unit,
     onJumpToDate: (LocalDate) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
     onNewEvent: () -> Unit,
     onEditEvent: (CalendarEvent) -> Unit,
 ) {
@@ -138,7 +139,11 @@ fun CalendarScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            CalendarHeader(onOpenSearch = onOpenSearch, onToday = onToday)
+            CalendarHeader(
+                onOpenSearch = onOpenSearch,
+                onToday = onToday,
+                onOpenSettings = onOpenSettings,
+            )
             ViewSwitcherRow(
                 state = state,
                 onSetViewMode = onSetViewMode,
@@ -239,6 +244,7 @@ private fun MonthContent(
                         selectedDate = state.selectedDate,
                         datesWithEvents = snap.datesWithEvents,
                         onSelectDate = onSelectDate,
+                        weekStart = state.weekStartDay,
                     )
                 }
             }
@@ -427,6 +433,7 @@ private fun YearContent(
                                         onSelectMonth = { onSelectMonth(ym.yearMonth) },
                                         onSelectDate = onJumpToDate,
                                         modifier = Modifier.weight(1f),
+                                        weekStart = state.weekStartDay,
                                     )
                                 }
                                 if (pair.size == 1) {
@@ -442,7 +449,11 @@ private fun YearContent(
 }
 
 @Composable
-private fun CalendarHeader(onOpenSearch: () -> Unit, onToday: () -> Unit) {
+private fun CalendarHeader(
+    onOpenSearch: () -> Unit,
+    onToday: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -465,6 +476,12 @@ private fun CalendarHeader(onOpenSearch: () -> Unit, onToday: () -> Unit) {
             icon = CalendarIcons.Today,
             contentDescription = stringResource(R.string.cd_today),
             onClick = onToday,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        RoundIconButton(
+            icon = CalendarIcons.Settings,
+            contentDescription = stringResource(R.string.cd_settings),
+            onClick = onOpenSettings,
         )
     }
 }

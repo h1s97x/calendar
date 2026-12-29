@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.MonthCell
+import com.zenkit.calendar.domain.calendar.WeekStart
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -46,6 +47,7 @@ internal fun MiniMonthCard(
     onSelectMonth: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    weekStart: WeekStart = WeekStart.MONDAY,
 ) {
     val weekdays = stringArrayResource(R.array.weekday_short)
     val scheme = MaterialTheme.colorScheme
@@ -88,9 +90,9 @@ internal fun MiniMonthCard(
                     .fillMaxWidth()
                     .padding(top = 2.dp),
             ) {
-                weekdays.forEachIndexed { index, name ->
+                weekStart.orderedWeekdayIndices().forEach { index ->
                     Text(
-                        text = name,
+                        text = weekdays[index],
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                         fontSize = 8.sp,

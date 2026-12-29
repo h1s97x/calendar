@@ -5,6 +5,8 @@ import com.zenkit.calendar.data.RoomEventRepository
 import com.zenkit.calendar.data.RoomTodoRepository
 import com.zenkit.calendar.data.holiday.HolidayStore
 import com.zenkit.calendar.data.local.CalendarDatabase
+import com.zenkit.calendar.data.settings.SettingsStore
+import com.zenkit.calendar.data.settings.SharedPreferencesSettingsStore
 import com.zenkit.calendar.domain.calendar.CalendarLabelResolver
 import com.zenkit.calendar.domain.event.EventRepository
 import com.zenkit.calendar.domain.lunar.LunarJavaProvider
@@ -25,6 +27,7 @@ class CalendarApplication : Application() {
     val eventRepository: EventRepository by lazy { RoomEventRepository(database.eventDao()) }
     val todoRepository: TodoRepository by lazy { RoomTodoRepository(database.todoDao()) }
     val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(this) }
+    val settingsStore: SettingsStore by lazy { SharedPreferencesSettingsStore(this) }
 
     override fun onCreate() {
         super.onCreate()

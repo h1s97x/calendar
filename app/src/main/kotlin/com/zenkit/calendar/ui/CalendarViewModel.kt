@@ -9,6 +9,7 @@ import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.MonthCell
 import com.zenkit.calendar.domain.calendar.MonthGrid
 import com.zenkit.calendar.domain.calendar.WeekGrid
+import com.zenkit.calendar.domain.calendar.WeekStart
 import com.zenkit.calendar.domain.calendar.YearGrid
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
@@ -24,6 +25,7 @@ import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
 import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.domain.todo.TodoSort
+import com.zenkit.calendar.data.settings.SettingsStore
 import com.zenkit.calendar.domain.todo.TodoValidator
 import com.zenkit.calendar.reminder.ReminderScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +75,7 @@ private data class CalendarState(
     val weekAgenda: List<WeekAgendaDay>,
     val datesWithEvents: Set<LocalDate>,
     val weekStart: LocalDate,
+    val weekStartDay: WeekStart,
 )
 
 class CalendarViewModel(
@@ -80,6 +83,7 @@ class CalendarViewModel(
     private val todoRepository: TodoRepository,
     private val labelResolver: CalendarLabelResolver,
     private val reminderScheduler: ReminderScheduler,
+    private val settingsStore: SettingsStore,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> LocalDateTime = { LocalDateTime.now(zone) },
 ) : ViewModel() {
@@ -95,6 +99,9 @@ class CalendarViewModel(
     private val todoFilter = MutableStateFlow(TodoFilter.ALL)
     private val todoSort = MutableStateFlow(TodoSort.BY_TIME)
     private val hideCompleted = MutableStateFlow(false)
+    private val settingsOpen = MutableStateFlow(false)
+    private val settingsMessage = MutableStateFlow<String?>(null)
+    private val weekStartDayFlow = settingsStore.weekStart
 
     /** 农历/节气/节假日文字按月缓存，年视图一次要算 300+ 天，避免重复计算。 */
     private val labelCache = HashMap<LocalDate, DayLabel>()
@@ -107,15 +114,28 @@ class CalendarViewModel(
     private data class OccurrencesPayload(
         val mode: CalendarViewMode,
         val occurrences: List<EventOccurrence>,
+        val weekStart: WeekStart,
     )
 
-    private fun visibleRange(mode: CalendarViewMode, month: YearMonth, selected: LocalDate): VisibleRange {
+    private data class ViewKey(
+        val mode: CalendarViewMode,
+        val month: YearMonth,
+        val selected: LocalDate,
+        val weekStart: WeekStart,
+    )
+
+    private fun visibleRange(
+        mode: CalendarViewMode,
+        month: YearMonth,
+        selected: LocalDate,
+        weekStart: WeekStart,
+    ): VisibleRange {
         val (startDate, endDateExclusive) = when (mode) {
-            CalendarViewMode.MONTH -> MonthGrid.gridStart(month) to MonthGrid.gridEndExclusive(month)
-            CalendarViewMode.WEEK, CalendarViewMode.DAY -> WeekGrid.startOf(selected) to WeekGrid.endExclusive(selected)
+            CalendarViewMode.MONTH -> MonthGrid.gridStart(month, weekStart) to MonthGrid.gridEndExclusive(month, weekStart)
+            CalendarViewMode.WEEK, CalendarViewMode.DAY -> WeekGrid.startOf(selected, weekStart) to WeekGrid.endExclusive(selected, weekStart)
             CalendarViewMode.YEAR -> {
                 val year = month.year
-                MonthGrid.gridStart(YearMonth.of(year, 1)) to MonthGrid.gridEndExclusive(YearMonth.of(year, 12))
+                MonthGrid.gridStart(YearMonth.of(year, 1), weekStart) to MonthGrid.gridEndExclusive(YearMonth.of(year, 12), weekStart)
             }
         }
         return VisibleRange(
@@ -126,15 +146,15 @@ class CalendarViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val occurrencesFlow: Flow<OccurrencesPayload> =
-        combine(viewMode, visibleMonth, selectedDate) { mode, month, selected ->
-            Triple(mode, month, selected)
-        }.flatMapLatest { (mode, month, selected) ->
-            val range = visibleRange(mode, month, selected)
+        combine(viewMode, visibleMonth, selectedDate, weekStartDayFlow) { mode, month, selected, weekStart ->
+            ViewKey(mode, month, selected, weekStart)
+        }.flatMapLatest { key ->
+            val range = visibleRange(key.mode, key.month, key.selected, key.weekStart)
             eventRepository.observeForRange(range.start, range.end).map { events ->
                 val occurrences = events
                     .flatMap { RecurrenceExpander.occurrencesInRange(it, range.start, range.end, zone) }
                     .sortedWith(occurrenceOrder)
-                OccurrencesPayload(mode, occurrences)
+                OccurrencesPayload(key.mode, occurrences, key.weekStart)
             }
         }
 
@@ -145,7 +165,7 @@ class CalendarViewModel(
         todayFlow,
         occurrencesFlow,
     ) { mode, month, selected, today, payload ->
-        buildCalendarState(mode, month, selected, today, payload.occurrences)
+        buildCalendarState(mode, month, selected, today, payload.occurrences, payload.weekStart)
     }
 
     private val todoFlow: Flow<TodoUiState> = combine(
@@ -187,13 +207,28 @@ class CalendarViewModel(
                 }
             }
 
+    private data class OverlayState(
+        val editor: EditorState?,
+        val tab: BottomTab,
+        val settingsOpen: Boolean,
+        val settingsMessage: String?,
+    )
+
+    private val overlayFlow: Flow<OverlayState> = combine(
+        editor,
+        bottomTab,
+        settingsOpen,
+        settingsMessage,
+    ) { editorState, tab, open, message ->
+        OverlayState(editorState, tab, open, message)
+    }
+
     val uiState: StateFlow<CalendarUiState> = combine(
         calendarFlow,
         todoFlow,
         searchFlow,
-        editor,
-        bottomTab,
-    ) { cal, todo, search, editorState, tab ->
+        overlayFlow,
+    ) { cal, todo, search, overlay ->
         CalendarUiState(
             viewMode = cal.viewMode,
             visibleMonth = cal.visibleMonth,
@@ -212,10 +247,13 @@ class CalendarViewModel(
             weekAgenda = cal.weekAgenda,
             datesWithEvents = cal.datesWithEvents,
             weekStart = cal.weekStart,
-            bottomTab = tab,
+            weekStartDay = cal.weekStartDay,
+            bottomTab = overlay.tab,
             todo = todo,
-            editor = editorState,
+            editor = overlay.editor,
             search = search,
+            settingsOpen = overlay.settingsOpen,
+            settingsMessage = overlay.settingsMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -446,6 +484,26 @@ class CalendarViewModel(
         }
     }
 
+    // ---------- 设置 ----------
+
+    fun openSettings() {
+        settingsMessage.value = null
+        settingsOpen.value = true
+    }
+
+    fun closeSettings() {
+        settingsOpen.value = false
+        settingsMessage.value = null
+    }
+
+    fun setWeekStart(value: WeekStart) {
+        settingsStore.setWeekStart(value)
+    }
+
+    fun postSettingsMessage(message: String?) {
+        settingsMessage.value = message
+    }
+
     // ---------- 内部 ----------
 
     private fun validateEditor(state: EditorState): Set<EditorFieldError> = when (state.kind) {
@@ -470,11 +528,12 @@ class CalendarViewModel(
         selected: LocalDate,
         today: LocalDate,
         occurrences: List<EventOccurrence>,
+        weekStartDay: WeekStart,
     ): CalendarState {
-        val grid = MonthGrid.build(month, today)
-        val weekStart = WeekGrid.startOf(selected)
+        val grid = MonthGrid.build(month, today, weekStartDay)
+        val weekStart = WeekGrid.startOf(selected, weekStartDay)
         val weekDates = List(WeekGrid.DAYS) { weekStart.plusDays(it.toLong()) }
-        val yearMonths = if (mode == CalendarViewMode.YEAR) YearGrid.build(month.year, today) else emptyList()
+        val yearMonths = if (mode == CalendarViewMode.YEAR) YearGrid.build(month.year, today, weekStartDay) else emptyList()
 
         val labelDates: Set<LocalDate> = when (mode) {
             CalendarViewMode.MONTH -> grid.map { it.date }.toSet()
@@ -554,6 +613,7 @@ class CalendarViewModel(
             weekAgenda = weekAgenda,
             datesWithEvents = datesWithEvents,
             weekStart = weekStart,
+            weekStartDay = weekStartDay,
         )
     }
 
@@ -564,6 +624,7 @@ class CalendarViewModel(
             selected = selectedDate.value,
             today = todayFlow.value,
             occurrences = emptyList(),
+            weekStartDay = weekStartDayFlow.value,
         )
         return CalendarUiState(
             viewMode = cal.viewMode,
@@ -583,10 +644,13 @@ class CalendarViewModel(
             weekAgenda = cal.weekAgenda,
             datesWithEvents = cal.datesWithEvents,
             weekStart = cal.weekStart,
+            weekStartDay = cal.weekStartDay,
             bottomTab = bottomTab.value,
             todo = TodoUiState(),
             editor = null,
             search = SearchUiState(),
+            settingsOpen = settingsOpen.value,
+            settingsMessage = settingsMessage.value,
         )
     }
 
@@ -599,6 +663,7 @@ class CalendarViewModel(
                     todoRepository = app.todoRepository,
                     labelResolver = app.labelResolver,
                     reminderScheduler = app.reminderScheduler,
+                    settingsStore = app.settingsStore,
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

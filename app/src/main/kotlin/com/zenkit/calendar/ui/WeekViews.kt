@@ -59,8 +59,9 @@ internal fun WeekStrip(
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp, vertical = 10.dp),
         ) {
-            days.forEachIndexed { index, day ->
+            days.forEach { day ->
                 val selected = day.date == selectedDate
+                val isWeekend = day.date.dayOfWeek.value >= 6
                 val pickLabel = stringResource(R.string.cd_select_date, day.date.monthValue, day.date.dayOfMonth)
                 val bg by animateColorAsState(
                     targetValue = when {
@@ -74,7 +75,7 @@ internal fun WeekStrip(
                 val dayColor = when {
                     selected -> scheme.onPrimary
                     day.isToday -> scheme.primary
-                    index >= 5 -> dayColors.weekend
+                    isWeekend -> dayColors.weekend
                     else -> scheme.onSurface
                 }
                 val lunarColor = when {
@@ -100,14 +101,14 @@ internal fun WeekStrip(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = weekdays.getOrElse(index) { "" },
+                        text = weekdays.getOrElse(day.date.dayOfWeek.value - 1) { "" },
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = when {
                             selected -> scheme.onPrimary.copy(alpha = 0.9f)
                             day.isToday -> scheme.primary
-                            index >= 5 -> dayColors.weekend
+                            isWeekend -> dayColors.weekend
                             else -> scheme.onSurfaceVariant
                         },
                     )

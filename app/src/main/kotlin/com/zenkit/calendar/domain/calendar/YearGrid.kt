@@ -13,9 +13,13 @@ object YearGrid {
 
     const val MONTHS = 12
 
-    fun build(year: Int, today: LocalDate = LocalDate.now()): List<YearMonthGrid> =
+    fun build(
+        year: Int,
+        today: LocalDate = LocalDate.now(),
+        weekStart: WeekStart = WeekStart.MONDAY,
+    ): List<YearMonthGrid> =
         (1..MONTHS).map { month ->
             val yearMonth = YearMonth.of(year, month)
-            YearMonthGrid(yearMonth = yearMonth, cells = MonthGrid.build(yearMonth, today))
+            YearMonthGrid(yearMonth = yearMonth, cells = MonthGrid.build(yearMonth, today, weekStart))
         }
 }

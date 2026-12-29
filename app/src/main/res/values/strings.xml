@@ -197,4 +197,12 @@
 
     <!-- 待办统计 -->
     <string name="todo_total_count">共 %1$d 项</string>
+
+    <!-- 设置 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_done">完成</string>
+    <string name="settings_week_start">周起始日</string>
+    <string name="week_start_monday">周一</string>
+    <string name="week_start_sunday">周日</string>
+    <string name="cd_settings">设置</string>
 </resources>

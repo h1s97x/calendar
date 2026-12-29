@@ -33,6 +33,7 @@ import com.zenkit.calendar.ui.EditorScreen
 import com.zenkit.calendar.ui.EditorState
 import com.zenkit.calendar.ui.SearchScreen
 import com.zenkit.calendar.ui.SearchUiState
+import com.zenkit.calendar.ui.SettingsDialog
 import com.zenkit.calendar.ui.TodoScreen
 import com.zenkit.calendar.ui.editorEnter
 import com.zenkit.calendar.ui.editorExit
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
                                             onToday = viewModel::goToToday,
                                             onJumpToDate = viewModel::jumpToDate,
                                             onOpenSearch = viewModel::openSearch,
+                                            onOpenSettings = viewModel::openSettings,
                                             onNewEvent = viewModel::newEvent,
                                             onEditEvent = viewModel::editEvent,
                                         )
@@ -161,6 +163,14 @@ class MainActivity : ComponentActivity() {
                                     onReminderEnabled = requestNotificationPermission,
                                 )
                             }
+                        }
+
+                        if (state.settingsOpen) {
+                            SettingsDialog(
+                                weekStart = state.weekStartDay,
+                                onSelectWeekStart = viewModel::setWeekStart,
+                                onDismiss = viewModel::closeSettings,
+                            )
                         }
                     }
                 }

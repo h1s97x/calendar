@@ -38,6 +38,7 @@ import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.HolidayBadge
 import com.zenkit.calendar.domain.calendar.MonthCell
+import com.zenkit.calendar.domain.calendar.WeekStart
 import java.time.LocalDate
 
 internal data class DayColors(
@@ -74,6 +75,7 @@ fun MonthGridSection(
     datesWithEvents: Set<LocalDate>,
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    weekStart: WeekStart = WeekStart.MONDAY,
 ) {
     val weekdays = stringArrayResource(R.array.weekday_short)
     val dayColors = rememberDayColors()
@@ -90,9 +92,9 @@ fun MonthGridSection(
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
             ) {
-                weekdays.forEachIndexed { index, name ->
+                weekStart.orderedWeekdayIndices().forEach { index ->
                     Text(
-                        text = name,
+                        text = weekdays[index],
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium,

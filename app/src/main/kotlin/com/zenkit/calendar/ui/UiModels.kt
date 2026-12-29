@@ -2,6 +2,7 @@ package com.zenkit.calendar.ui
 
 import com.zenkit.calendar.domain.calendar.DayLabel
 import com.zenkit.calendar.domain.calendar.MonthCell
+import com.zenkit.calendar.domain.calendar.WeekStart
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventCategory
@@ -191,8 +192,11 @@ data class CalendarUiState(
     val weekAgenda: List<WeekAgendaDay>,
     val datesWithEvents: Set<LocalDate>,
     val weekStart: LocalDate,
+    val weekStartDay: WeekStart,
     val bottomTab: BottomTab,
     val todo: TodoUiState,
     val editor: EditorState?,
     val search: SearchUiState,
+    val settingsOpen: Boolean = false,
+    val settingsMessage: String? = null,
 )
