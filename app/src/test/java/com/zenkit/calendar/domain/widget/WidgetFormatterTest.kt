@@ -143,4 +143,74 @@ class WidgetFormatterTest {
         // 今日不在当月，不应高亮
         assertTrue(data.cells.none { it.isToday })
     }
+
+    @Test
+    fun `excluded occurrence is skipped in today and month widgets`() {
+        val today = LocalDate.of(2026, 12, 29)
+        val event = CalendarEvent(
+            id = 1,
+            title = "晨跑",
+            startAt = millisAt(2026, 12, 28, 7, 0),
+            endAt = millisAt(2026, 12, 28, 7, 30),
+            recurrence = RecurrenceRule.DAILY,
+            excludedDates = setOf(today),
+        )
+        assertTrue(WidgetFormatter.todayData(listOf(event), today, zone).lines.isEmpty())
+
+        val monthData = WidgetFormatter.monthData(
+            listOf(event),
+            YearMonth.of(2026, 12),
+            today,
+            WeekStart.MONDAY,
+            zone,
+        )
+        val byDay = monthData.cells.filter { it.inMonth }.associateBy { it.dayText.toInt() }
+        assertTrue(byDay.getValue(28).hasEvents)
+        assertFalse(byDay.getValue(29).hasEvents)
+        assertTrue(byDay.getValue(30).hasEvents)
+    }
+
+    @Test
+    fun `multi day all day event covers today and every month cell`() {
+        val today = LocalDate.of(2026, 12, 28)
+        val event = CalendarEvent(
+            id = 2,
+            title = "出差",
+            startAt = dayStart(2026, 12, 27),
+            endAt = dayStart(2026, 12, 30),
+            allDay = true,
+        )
+        val todayData = WidgetFormatter.todayData(listOf(event), today, zone)
+        assertEquals(1, todayData.lines.size)
+        assertEquals("全天", todayData.lines.single().timeText)
+        assertEquals("出差", todayData.lines.single().title)
+
+        val monthData = WidgetFormatter.monthData(
+            listOf(event),
+            YearMonth.of(2026, 12),
+            today,
+            WeekStart.MONDAY,
+            zone,
+        )
+        val byDay = monthData.cells.filter { it.inMonth }.associateBy { it.dayText.toInt() }
+        listOf(27, 28, 29).forEach { day -> assertTrue(byDay.getValue(day).hasEvents, "day $day") }
+        assertFalse(byDay.getValue(26).hasEvents)
+        assertFalse(byDay.getValue(30).hasEvents)
+    }
+
+    @Test
+    fun `empty month has full grid and only today flag`() {
+        val data = WidgetFormatter.monthData(
+            emptyList(),
+            YearMonth.of(2030, 1),
+            LocalDate.of(2030, 1, 5),
+            WeekStart.MONDAY,
+            zone,
+        )
+        assertEquals("2030年1月", data.title)
+        assertEquals(42, data.cells.size)
+        assertEquals(1, data.cells.count { it.isToday })
+        assertEquals("5", data.cells.single { it.isToday }.dayText)
+        assertTrue(data.cells.none { it.hasEvents })
+    }
 }

@@ -335,4 +335,98 @@ class RecurrenceExpanderTest {
         assertEquals(400, hits.size)
         assertEquals(399, hits.last().index)
     }
+
+    @Test
+    fun `recurring reversed range yields nothing`() {
+        val event = timedEvent(
+            millisAt(2027, 1, 10, 9, 0),
+            millisAt(2027, 1, 10, 10, 0),
+            RecurrenceRule.DAILY,
+        )
+        assertTrue(
+            RecurrenceExpander.occurrencesInRange(
+                event,
+                dayStart(2027, 1, 12),
+                dayStart(2027, 1, 10),
+                zone,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `range starting at occurrence end excludes that occurrence`() {
+        val event = timedEvent(
+            millisAt(2027, 1, 10, 9, 0),
+            millisAt(2027, 1, 10, 10, 0),
+            RecurrenceRule.DAILY,
+        )
+        assertTrue(
+            RecurrenceExpander.occurrencesInRange(
+                event,
+                millisAt(2027, 1, 10, 10, 0),
+                dayStart(2027, 1, 11),
+                zone,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `excluded dates combine with until`() {
+        val event = timedEvent(
+            millisAt(2027, 1, 10, 9, 0),
+            millisAt(2027, 1, 10, 10, 0),
+            RecurrenceRule(RecurrenceUnit.DAY, 1, LocalDate.of(2027, 1, 12)),
+        ).copy(excludedDates = setOf(LocalDate.of(2027, 1, 11), LocalDate.of(2027, 1, 12)))
+        val hits = RecurrenceExpander.occurrencesInRange(
+            event,
+            dayStart(2027, 1, 1),
+            dayStart(2027, 1, 20),
+            zone,
+        )
+        assertEquals(
+            listOf(LocalDate.of(2027, 1, 10)),
+            hits.map { EventTime.toLocalDate(it.startAt, zone) },
+        )
+    }
+
+    @Test
+    fun `all occurrences excluded yields nothing`() {
+        val event = timedEvent(
+            millisAt(2027, 1, 10, 9, 0),
+            millisAt(2027, 1, 10, 10, 0),
+            RecurrenceRule.DAILY,
+        ).copy(excludedDates = setOf(LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 11)))
+        assertTrue(
+            RecurrenceExpander.occurrencesInRange(
+                event,
+                dayStart(2027, 1, 10),
+                dayStart(2027, 1, 12),
+                zone,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `all day recurring event skips excluded date`() {
+        val event = CalendarEvent(
+            id = 5L,
+            title = "值班",
+            startAt = dayStart(2027, 1, 10),
+            endAt = dayStart(2027, 1, 11),
+            allDay = true,
+            recurrence = RecurrenceRule.DAILY,
+            excludedDates = setOf(LocalDate.of(2027, 1, 11)),
+        )
+        val hits = RecurrenceExpander.occurrencesInRange(
+            event,
+            dayStart(2027, 1, 10),
+            dayStart(2027, 1, 13),
+            zone,
+        )
+        assertEquals(
+            listOf(LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 12)),
+            hits.map { EventTime.toLocalDate(it.startAt, zone) },
+        )
+        assertEquals(listOf(0, 2), hits.map { it.index })
+    }
 }

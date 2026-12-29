@@ -14,6 +14,18 @@ class WeekStartTest {
     fun `monday start keeps monday-first weekday order`() {
         assertEquals(listOf(0, 1, 2, 3, 4, 5, 6), WeekStart.MONDAY.orderedWeekdayIndices())
         assertEquals(DayOfWeek.MONDAY, WeekStart.MONDAY.firstDay)
+        assertEquals(
+            listOf(
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY,
+                DayOfWeek.SATURDAY,
+                DayOfWeek.SUNDAY,
+            ),
+            WeekStart.MONDAY.orderedDays(),
+        )
     }
 
     @Test

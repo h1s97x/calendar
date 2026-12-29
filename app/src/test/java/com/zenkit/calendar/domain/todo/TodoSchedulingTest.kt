@@ -150,4 +150,51 @@ class TodoSchedulingTest {
         assertEquals(today.plusDays(1), next.dueDate)
         assertFalse(next.done)
     }
+
+    @Test
+    fun `next reminder rejects negative minutes before`() {
+        val todo = Todo(id = 8L, title = "异常提醒", dueDate = LocalDate.of(2026, 12, 30), reminderMinutes = -1)
+        assertNull(TodoReminders.nextReminder(todo, millisAt(LocalDate.of(2026, 12, 28), 12), zone))
+    }
+
+    @Test
+    fun `toggle done on completed repeating todo unchecks without moving due date`() {
+        val done = Todo(
+            id = 9L,
+            title = "浇花",
+            dueDate = LocalDate.of(2026, 12, 30),
+            done = true,
+            doneAt = 1234L,
+            repeat = RecurrenceRule.WEEKLY,
+        )
+        val next = TodoRepeatRules.toggleDone(done, today, millisAt(today, 10))
+        assertFalse(next.done)
+        assertNull(next.doneAt)
+        assertEquals(LocalDate.of(2026, 12, 30), next.dueDate)
+        assertEquals(RecurrenceRule.WEEKLY, next.repeat)
+    }
+
+    @Test
+    fun `next due date covers month end leap day and custom interval`() {
+        assertEquals(
+            LocalDate.of(2026, 2, 28),
+            TodoRepeatRules.nextDueDate(LocalDate.of(2026, 1, 31), RecurrenceRule.MONTHLY, LocalDate.of(2026, 1, 31)),
+        )
+        assertEquals(
+            LocalDate.of(2025, 2, 28),
+            TodoRepeatRules.nextDueDate(LocalDate.of(2024, 2, 29), RecurrenceRule.YEARLY, LocalDate.of(2024, 3, 1)),
+        )
+        assertEquals(
+            LocalDate.of(2027, 1, 3),
+            TodoRepeatRules.nextDueDate(
+                LocalDate.of(2026, 12, 20),
+                RecurrenceRule(RecurrenceUnit.WEEK, 2),
+                today,
+            ),
+        )
+        assertEquals(
+            LocalDate.of(2027, 2, 28),
+            TodoRepeatRules.advance(LocalDate.of(2026, 12, 31), RecurrenceRule(RecurrenceUnit.MONTH, 2)),
+        )
+    }
 }

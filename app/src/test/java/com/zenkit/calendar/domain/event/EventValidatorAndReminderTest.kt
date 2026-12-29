@@ -244,4 +244,29 @@ class EventValidatorAndReminderTest {
         // 提前 1 天提醒但已过触发时刻：不再提醒
         assertFalse(ReminderPlanner.shouldSchedule(event(reminders = listOf(1440)), start - 60_000L, zone))
     }
+
+    @Test
+    fun `recurring reminder skips excluded last occurrence`() {
+        val limited = event(
+            reminders = listOf(0),
+            recurrence = RecurrenceRule(RecurrenceUnit.DAY, 1, LocalDate.of(2027, 1, 12)),
+        ).copy(excludedDates = setOf(LocalDate.of(2027, 1, 12)))
+        // 1 月 11 日 10 点：当天 9 点已过，1 月 12 日被排除且已到截止日期
+        assertNull(ReminderPlanner.nextReminder(limited, millisAt(2027, 1, 11, 10, 0), zone))
+        val beforeLast = ReminderPlanner.nextReminder(limited, millisAt(2027, 1, 10, 10, 0), zone)
+        assertNotNull(beforeLast)
+        assertEquals(millisAt(2027, 1, 11, 9, 0), beforeLast.occurrenceStartAt)
+        assertEquals(millisAt(2027, 1, 11, 9, 0), beforeLast.triggerAt)
+    }
+
+    @Test
+    fun `long lead reminder can trigger on the day before occurrence`() {
+        val daily = event(reminders = listOf(0, 2880), recurrence = RecurrenceRule.DAILY)
+        // 1 月 8 日 08:00：1 月 10 日 09:00 的「提前 2 天」触发在 1 月 8 日 09:00，仍是未来
+        val pending = ReminderPlanner.nextReminder(daily, millisAt(2027, 1, 8, 8, 0), zone)
+        assertNotNull(pending)
+        assertEquals(millisAt(2027, 1, 10, 9, 0), pending.occurrenceStartAt)
+        assertEquals(millisAt(2027, 1, 8, 9, 0), pending.triggerAt)
+        assertEquals(2880, pending.minutesBefore)
+    }
 }

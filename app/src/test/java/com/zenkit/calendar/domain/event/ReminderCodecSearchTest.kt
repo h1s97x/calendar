@@ -53,4 +53,16 @@ class ReminderCodecSearchTest {
         assertTrue(SearchQuery.isActive("a"))
         assertTrue(SearchQuery.isActive(" 会议 "))
     }
+
+    @Test
+    fun `decode ignores blanks and non numeric tokens`() {
+        assertEquals(emptyList(), ReminderCodec.decode(" , ,abc,0x10, -3, "))
+        assertEquals(listOf(0, 15), ReminderCodec.decode("15, ,0"))
+    }
+
+    @Test
+    fun `like pattern keeps inner spaces and combines escapes`() {
+        assertEquals("%周 会%", SearchQuery.likePattern("  周 会  "))
+        assertEquals("%a\\%b\\_c\\\\d%", SearchQuery.likePattern("a%b_c\\d"))
+    }
 }

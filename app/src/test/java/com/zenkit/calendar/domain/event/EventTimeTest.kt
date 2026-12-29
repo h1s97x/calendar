@@ -218,4 +218,50 @@ class EventTimeTest {
             Locale.setDefault(original)
         }
     }
+
+    @Test
+    fun `coveredDates tolerates zero and reversed ranges`() {
+        val date = LocalDate.of(2026, 12, 28)
+        assertEquals(
+            listOf(date),
+            EventTime.coveredDates(
+                millisAt(2026, 12, 28, 9, 0),
+                millisAt(2026, 12, 28, 9, 0),
+                zone,
+            ),
+        )
+        assertEquals(
+            listOf(date),
+            EventTime.coveredDates(
+                millisAt(2026, 12, 28, 9, 0),
+                millisAt(2026, 12, 27, 9, 0),
+                zone,
+            ),
+        )
+    }
+
+    @Test
+    fun `day end and week range cross boundaries`() {
+        assertEquals(
+            millisAt(2027, 1, 1, 0, 0),
+            EventTime.dayEndMillis(LocalDate.of(2026, 12, 31), zone),
+        )
+        assertEquals("3月30日 - 4月5日", EventText.formatWeekRange(LocalDate.of(2026, 3, 30)))
+        assertEquals(
+            "全天",
+            EventText.formatAllDayRange(
+                millisAt(2026, 12, 28, 0, 0),
+                millisAt(2026, 12, 28, 0, 0),
+                zone,
+            ),
+        )
+        assertEquals(
+            "12月31日 23:00 - 1月1日 01:00",
+            EventText.formatTimeRange(
+                millisAt(2026, 12, 31, 23, 0),
+                millisAt(2027, 1, 1, 1, 0),
+                zone,
+            ),
+        )
+    }
 }
