@@ -18,4 +18,7 @@ interface EventRepository {
 
     /** 所有设置了提醒的事件，用于开机或时间/时区变化后重新登记提醒。 */
     suspend fun allWithReminders(): List<CalendarEvent>
+
+    /** 全部事件（按开始时间升序），用于 ICS 导出与桌面小组件。 */
+    suspend fun all(): List<CalendarEvent>
 }

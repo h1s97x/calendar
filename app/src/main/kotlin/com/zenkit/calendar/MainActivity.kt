@@ -22,11 +22,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.reminder.CalendarNotifications
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import com.zenkit.calendar.ui.BottomTab
 import com.zenkit.calendar.ui.BottomTabBar
 import com.zenkit.calendar.ui.CalendarScreen
@@ -51,6 +55,7 @@ private class HeldScreens {
 }
 
 private const val MAX_HOLIDAY_JSON_BYTES = 2 * 1024 * 1024
+private const val MAX_ICS_BYTES = 4 * 1024 * 1024
 
 /** 读取用户选择的本地文件（限制大小，避免异常文件占用内存）。 */
 private fun readTextFile(resolver: ContentResolver, uri: Uri, maxBytes: Int): String {
@@ -122,6 +127,60 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                         viewModel.postSettingsMessage(message)
+                    }
+                }
+                var pendingExportIcs by remember { mutableStateOf<String?>(null) }
+                val icsExportPicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("text/calendar"),
+                ) { uri ->
+                    val text = pendingExportIcs
+                    pendingExportIcs = null
+                    if (uri != null && text != null) {
+                        val message = runCatching {
+                            val stream = context.contentResolver.openOutputStream(uri)
+                                ?: error("无法写入所选文件")
+                            stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        }.fold(
+                            onSuccess = { context.getString(R.string.settings_ics_exported) },
+                            onFailure = { error ->
+                                context.getString(
+                                    R.string.settings_ics_failed,
+                                    error.message?.takeIf { it.isNotBlank() }
+                                        ?: context.getString(R.string.settings_import_invalid),
+                                )
+                            },
+                        )
+                        viewModel.postSettingsMessage(message)
+                    }
+                }
+                val icsImportPicker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument(),
+                ) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            readTextFile(context.contentResolver, uri, MAX_ICS_BYTES)
+                        }.onSuccess { text ->
+                            viewModel.importIcs(text) { summary ->
+                                val message = if (summary.total == 0) {
+                                    context.getString(R.string.settings_ics_empty)
+                                } else {
+                                    context.getString(
+                                        R.string.settings_ics_imported,
+                                        summary.imported,
+                                        summary.duplicates,
+                                    )
+                                }
+                                viewModel.postSettingsMessage(message)
+                            }
+                        }.onFailure { error ->
+                            viewModel.postSettingsMessage(
+                                context.getString(
+                                    R.string.settings_ics_failed,
+                                    error.message?.takeIf { it.isNotBlank() }
+                                        ?: context.getString(R.string.settings_import_invalid),
+                                ),
+                            )
+                        }
                     }
                 }
                 val requestNotificationPermission = {
@@ -233,6 +292,18 @@ class MainActivity : ComponentActivity() {
                                 onImportHoliday = {
                                     holidayPicker.launch(
                                         arrayOf("application/json", "text/plain", "application/octet-stream"),
+                                    )
+                                },
+                                onExportIcs = {
+                                    viewModel.exportIcs { text ->
+                                        pendingExportIcs = text
+                                        val name = "calendar-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.ics"
+                                        icsExportPicker.launch(name)
+                                    }
+                                },
+                                onImportIcs = {
+                                    icsImportPicker.launch(
+                                        arrayOf("text/calendar", "application/ics", "text/plain", "application/octet-stream", "*/*"),
                                     )
                                 },
                                 onDismiss = viewModel::closeSettings,

@@ -42,6 +42,9 @@ class RoomEventRepository(
 
     override suspend fun allWithReminders(): List<CalendarEvent> =
         dao.allWithReminders().map { it.toDomain() }
+
+    override suspend fun all(): List<CalendarEvent> =
+        dao.all().map { it.toDomain() }
 }
 
 private fun EventEntity.toDomain(): CalendarEvent = CalendarEvent(

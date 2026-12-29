@@ -41,6 +41,9 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE reminders != '' ORDER BY startAt ASC, id ASC")
     suspend fun allWithReminders(): List<EventEntity>
 
+    @Query("SELECT * FROM events ORDER BY startAt ASC, id ASC")
+    suspend fun all(): List<EventEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: EventEntity): Long
 

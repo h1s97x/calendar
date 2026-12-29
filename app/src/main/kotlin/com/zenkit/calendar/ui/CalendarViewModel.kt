@@ -19,8 +19,10 @@ import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.EventValidationError
 import com.zenkit.calendar.domain.event.EventValidator
 import com.zenkit.calendar.domain.event.RecurrenceExpander
+import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.SearchQuery
 import com.zenkit.calendar.domain.holiday.HolidayYear
+import com.zenkit.calendar.domain.ics.IcsCodec
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
@@ -52,6 +54,24 @@ import java.time.ZoneId
  * 放在顶层而不是类成员：`uiState` 的 initializer 会在构造期调用 `buildCalendarState`，
  * 若它是后置的成员属性，那时尚未初始化（为 null），会在启动时触发 NPE。
  */
+/** ICS 导入结果：总解析条数、实际导入条数与被跳过的重复条数。 */
+data class IcsImportSummary(
+    val total: Int,
+    val imported: Int,
+    val duplicates: Int,
+)
+
+private data class IcsEventKey(
+    val title: String,
+    val startAt: Long,
+    val endAt: Long,
+    val allDay: Boolean,
+    val recurrence: RecurrenceRule?,
+)
+
+private fun CalendarEvent.icsKey(): IcsEventKey =
+    IcsEventKey(title, startAt, endAt, allDay, recurrence)
+
 private val occurrenceOrder: Comparator<EventOccurrence> = compareBy(
     { it.startAt },
     { if (it.event.allDay) 0 else 1 },
@@ -514,6 +534,38 @@ class CalendarViewModel(
 
     fun postSettingsMessage(message: String?) {
         settingsMessage.value = message
+    }
+
+    /** 导出全部日程为 ICS 文本。 */
+    fun exportIcs(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val events = eventRepository.all()
+            onReady(IcsCodec.export(events, zone, System.currentTimeMillis()))
+        }
+    }
+
+    /** 导入 ICS 文本，跳过与现有日程完全相同的重复项。 */
+    fun importIcs(text: String, onFinished: (IcsImportSummary) -> Unit) {
+        viewModelScope.launch {
+            val parsed = IcsCodec.import(text, zone)
+            if (parsed.isEmpty()) {
+                onFinished(IcsImportSummary(total = 0, imported = 0, duplicates = 0))
+                return@launch
+            }
+            val existingKeys = eventRepository.all().map { it.icsKey() }.toMutableSet()
+            var imported = 0
+            var duplicates = 0
+            for (event in parsed) {
+                if (!existingKeys.add(event.icsKey())) {
+                    duplicates++
+                    continue
+                }
+                val savedId = eventRepository.save(event)
+                reminderScheduler.schedule(event.copy(id = savedId))
+                imported++
+            }
+            onFinished(IcsImportSummary(total = parsed.size, imported = imported, duplicates = duplicates))
+        }
     }
 
     // ---------- 内部 ----------
