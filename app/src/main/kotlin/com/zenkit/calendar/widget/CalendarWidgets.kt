@@ -175,9 +175,12 @@ object CalendarWidgets {
                 else -> normalColor
             }
             views.setTextColor(id, color)
-            if (cell.isToday) {
-                views.setInt(id, "setBackgroundResource", R.drawable.widget_cell_today)
-            }
+            // 每次刷新都要显式设置背景：日期跨天后原来的「今天」格子需要清除椭圆高亮。
+            views.setInt(
+                id,
+                "setBackgroundResource",
+                if (cell.isToday) R.drawable.widget_cell_today else 0,
+            )
         }
         views.setOnClickPendingIntent(
             R.id.widget_month_root,
