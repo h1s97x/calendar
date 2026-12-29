@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.zenkit.calendar.CalendarApplication
+import com.zenkit.calendar.widget.CalendarWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ class BootReceiver : BroadcastReceiver() {
                 app.eventRepository.allWithReminders().forEach { event ->
                     app.reminderScheduler.schedule(event)
                 }
+                CalendarWidgets.updateAll(context)
             } finally {
                 pendingResult.finish()
             }

@@ -219,4 +219,11 @@
     <string name="settings_ics_imported">已导入 %1$d 条日程，跳过 %2$d 条重复项</string>
     <string name="settings_ics_empty">文件中没有可导入的日程</string>
     <string name="settings_ics_failed">操作失败：%1$s</string>
+
+    <!-- 桌面小组件 -->
+    <string name="widget_today_label">今日日程</string>
+    <string name="widget_today_description">显示今天的日期与最多 3 条日程</string>
+    <string name="widget_today_empty">今天没有日程</string>
+    <string name="widget_month_label">月历</string>
+    <string name="widget_month_description">显示当月月历，有日程的日期带圆点标记</string>
 </resources>

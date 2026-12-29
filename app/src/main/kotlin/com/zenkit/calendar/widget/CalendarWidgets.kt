@@ -1,0 +1,206 @@
+package com.zenkit.calendar.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.widget.RemoteViews
+import com.zenkit.calendar.CalendarApplication
+import com.zenkit.calendar.MainActivity
+import com.zenkit.calendar.R
+import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventTime
+import com.zenkit.calendar.domain.widget.MonthWidgetData
+import com.zenkit.calendar.domain.widget.TodayWidgetData
+import com.zenkit.calendar.domain.widget.WidgetFormatter
+import com.zenkit.calendar.reminder.CalendarNotifications
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+
+/** 刷新「今日日程」与「月历」桌面小组件。 */
+object CalendarWidgets {
+
+    private const val REQUEST_CODE_TODAY = 9101
+    private const val REQUEST_CODE_MONTH = 9102
+
+    private val TODAY_ROW_IDS = intArrayOf(
+        R.id.widget_today_row_0,
+        R.id.widget_today_row_1,
+        R.id.widget_today_row_2,
+    )
+    private val TODAY_TIME_IDS = intArrayOf(
+        R.id.widget_today_time_0,
+        R.id.widget_today_time_1,
+        R.id.widget_today_time_2,
+    )
+    private val TODAY_TITLE_IDS = intArrayOf(
+        R.id.widget_today_title_0,
+        R.id.widget_today_title_1,
+        R.id.widget_today_title_2,
+    )
+    private val MONTH_WEEKDAY_IDS = intArrayOf(
+        R.id.widget_month_weekday_0,
+        R.id.widget_month_weekday_1,
+        R.id.widget_month_weekday_2,
+        R.id.widget_month_weekday_3,
+        R.id.widget_month_weekday_4,
+        R.id.widget_month_weekday_5,
+        R.id.widget_month_weekday_6,
+    )
+    private val MONTH_CELL_IDS = intArrayOf(
+        R.id.widget_month_cell_0, R.id.widget_month_cell_1, R.id.widget_month_cell_2,
+        R.id.widget_month_cell_3, R.id.widget_month_cell_4, R.id.widget_month_cell_5,
+        R.id.widget_month_cell_6, R.id.widget_month_cell_7, R.id.widget_month_cell_8,
+        R.id.widget_month_cell_9, R.id.widget_month_cell_10, R.id.widget_month_cell_11,
+        R.id.widget_month_cell_12, R.id.widget_month_cell_13, R.id.widget_month_cell_14,
+        R.id.widget_month_cell_15, R.id.widget_month_cell_16, R.id.widget_month_cell_17,
+        R.id.widget_month_cell_18, R.id.widget_month_cell_19, R.id.widget_month_cell_20,
+        R.id.widget_month_cell_21, R.id.widget_month_cell_22, R.id.widget_month_cell_23,
+        R.id.widget_month_cell_24, R.id.widget_month_cell_25, R.id.widget_month_cell_26,
+        R.id.widget_month_cell_27, R.id.widget_month_cell_28, R.id.widget_month_cell_29,
+        R.id.widget_month_cell_30, R.id.widget_month_cell_31, R.id.widget_month_cell_32,
+        R.id.widget_month_cell_33, R.id.widget_month_cell_34, R.id.widget_month_cell_35,
+        R.id.widget_month_cell_36, R.id.widget_month_cell_37, R.id.widget_month_cell_38,
+        R.id.widget_month_cell_39, R.id.widget_month_cell_40, R.id.widget_month_cell_41,
+    )
+
+    /** 后台读取数据库并刷新两类小组件。 */
+    fun updateAll(context: Context) {
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            refresh(appContext)
+        }
+    }
+
+    suspend fun refresh(context: Context) {
+        val app = context.applicationContext as? CalendarApplication ?: return
+        val manager = AppWidgetManager.getInstance(context) ?: return
+        val events = app.eventRepository.all()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        val weekStart = app.settingsStore.weekStart.value
+        withContext(Dispatchers.Main) {
+            updateTodayWidgets(context, manager, events, today, zone)
+            updateMonthWidgets(context, manager, events, today, weekStart, zone)
+        }
+    }
+
+    private fun updateTodayWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        events: List<CalendarEvent>,
+        today: LocalDate,
+        zone: ZoneId,
+    ) {
+        val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        val data = WidgetFormatter.todayData(events, today, zone)
+        ids.forEach { widgetId ->
+            manager.updateAppWidget(widgetId, buildTodayViews(context, data, today, zone))
+        }
+    }
+
+    private fun updateMonthWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        events: List<CalendarEvent>,
+        today: LocalDate,
+        weekStart: com.zenkit.calendar.domain.calendar.WeekStart,
+        zone: ZoneId,
+    ) {
+        val ids = manager.getAppWidgetIds(ComponentName(context, MonthWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        val data = WidgetFormatter.monthData(events, YearMonth.from(today), today, weekStart, zone)
+        ids.forEach { widgetId ->
+            manager.updateAppWidget(widgetId, buildMonthViews(context, data, today, zone))
+        }
+    }
+
+    private fun buildTodayViews(
+        context: Context,
+        data: TodayWidgetData,
+        today: LocalDate,
+        zone: ZoneId,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_today)
+        views.setTextViewText(R.id.widget_today_date, data.dateTitle)
+        for (index in TODAY_ROW_IDS.indices) {
+            val line = data.lines.getOrNull(index)
+            if (line == null) {
+                views.setViewVisibility(TODAY_ROW_IDS[index], android.view.View.GONE)
+            } else {
+                views.setViewVisibility(TODAY_ROW_IDS[index], android.view.View.VISIBLE)
+                views.setTextViewText(TODAY_TIME_IDS[index], line.timeText)
+                views.setTextViewText(TODAY_TITLE_IDS[index], line.title)
+            }
+        }
+        views.setViewVisibility(
+            R.id.widget_today_empty,
+            if (data.lines.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE,
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_today_root,
+            openAppIntent(context, REQUEST_CODE_TODAY, today, zone),
+        )
+        return views
+    }
+
+    private fun buildMonthViews(
+        context: Context,
+        data: MonthWidgetData,
+        today: LocalDate,
+        zone: ZoneId,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_month)
+        views.setTextViewText(R.id.widget_month_title, data.title)
+        data.weekdayLabels.forEachIndexed { index, label ->
+            MONTH_WEEKDAY_IDS.getOrNull(index)?.let { views.setTextViewText(it, label) }
+        }
+        val todayText = context.getColor(R.color.widget_today_text)
+        val weekendColor = context.getColor(R.color.widget_weekend)
+        val normalColor = context.getColor(R.color.widget_text)
+        data.cells.forEachIndexed { index, cell ->
+            val id = MONTH_CELL_IDS.getOrNull(index) ?: return@forEachIndexed
+            val text = if (cell.hasEvents) "${cell.dayText}·" else cell.dayText
+            views.setTextViewText(id, text)
+            val color = when {
+                cell.isToday -> todayText
+                cell.isWeekend -> weekendColor
+                else -> normalColor
+            }
+            views.setTextColor(id, color)
+            if (cell.isToday) {
+                views.setInt(id, "setBackgroundResource", R.drawable.widget_cell_today)
+            }
+        }
+        views.setOnClickPendingIntent(
+            R.id.widget_month_root,
+            openAppIntent(context, REQUEST_CODE_MONTH, today, zone),
+        )
+        return views
+    }
+
+    private fun openAppIntent(
+        context: Context,
+        requestCode: Int,
+        today: LocalDate,
+        zone: ZoneId,
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(CalendarNotifications.EXTRA_OPEN_AT, EventTime.dayStartMillis(today, zone))
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+}

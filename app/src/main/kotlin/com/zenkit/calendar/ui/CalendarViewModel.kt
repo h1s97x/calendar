@@ -32,6 +32,7 @@ import com.zenkit.calendar.data.holiday.HolidayStore
 import com.zenkit.calendar.data.settings.SettingsStore
 import com.zenkit.calendar.domain.todo.TodoValidator
 import com.zenkit.calendar.reminder.ReminderScheduler
+import com.zenkit.calendar.widget.CalendarWidgets
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +110,7 @@ class CalendarViewModel(
     private val holidayStore: HolidayStore,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> LocalDateTime = { LocalDateTime.now(zone) },
+    private val onWidgetsRefresh: () -> Unit = {},
 ) : ViewModel() {
 
     private val todayFlow = MutableStateFlow(now().toLocalDate())
@@ -290,7 +292,10 @@ class CalendarViewModel(
 
     fun refreshToday() {
         val date = now().toLocalDate()
-        if (date != todayFlow.value) todayFlow.value = date
+        if (date != todayFlow.value) {
+            todayFlow.value = date
+            onWidgetsRefresh()
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -446,6 +451,7 @@ class CalendarViewModel(
                     val saved = draft.copy(id = savedId)
                     reminderScheduler.schedule(saved)
                     editor.value = null
+                    onWidgetsRefresh()
                 }
                 EditorKind.TODO -> {
                     val existing = current.id?.let { todoRepository.findById(it) }
@@ -479,6 +485,7 @@ class CalendarViewModel(
                 EditorKind.EVENT -> {
                     eventRepository.delete(id)
                     reminderScheduler.cancel(id)
+                    onWidgetsRefresh()
                 }
                 EditorKind.TODO -> todoRepository.delete(id)
             }
@@ -523,6 +530,7 @@ class CalendarViewModel(
 
     fun setWeekStart(value: WeekStart) {
         settingsStore.setWeekStart(value)
+        onWidgetsRefresh()
     }
 
     /** 导入年度节假日 JSON；成功后清空标签缓存并触发界面刷新。 */
@@ -564,6 +572,7 @@ class CalendarViewModel(
                 reminderScheduler.schedule(event.copy(id = savedId))
                 imported++
             }
+            if (imported > 0) onWidgetsRefresh()
             onFinished(IcsImportSummary(total = parsed.size, imported = imported, duplicates = duplicates))
         }
     }
@@ -729,6 +738,7 @@ class CalendarViewModel(
                     reminderScheduler = app.reminderScheduler,
                     settingsStore = app.settingsStore,
                     holidayStore = app.holidayStore,
+                    onWidgetsRefresh = { CalendarWidgets.updateAll(app) },
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
