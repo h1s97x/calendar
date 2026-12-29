@@ -2,6 +2,8 @@ package com.zenkit.calendar.data
 
 import com.zenkit.calendar.data.local.TodoDao
 import com.zenkit.calendar.data.local.TodoEntity
+import com.zenkit.calendar.domain.event.RecurrenceRule
+import com.zenkit.calendar.domain.event.RecurrenceUnit
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoPriority
 import com.zenkit.calendar.domain.todo.TodoRepository
@@ -16,6 +18,8 @@ class RoomTodoRepository(
 
     override fun observeAll(): Flow<List<Todo>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun all(): List<Todo> = dao.all().map { it.toDomain() }
 
     override suspend fun findById(id: Long): Todo? = dao.findById(id)?.toDomain()
 
@@ -43,6 +47,12 @@ private fun TodoEntity.toDomain(): Todo = Todo(
     priority = TodoPriority.entries.firstOrNull { it.name == priority } ?: TodoPriority.NONE,
     done = done,
     doneAt = doneAt,
+    reminderMinutes = reminderMinutes,
+    repeat = repeatUnit?.let { name ->
+        RecurrenceUnit.entries.firstOrNull { it.name == name }?.let { unit ->
+            RecurrenceRule(unit = unit, interval = repeatInterval.coerceAtLeast(1))
+        }
+    },
 )
 
 private fun Todo.toEntity(createdAt: Long, updatedAt: Long): TodoEntity = TodoEntity(
@@ -53,6 +63,9 @@ private fun Todo.toEntity(createdAt: Long, updatedAt: Long): TodoEntity = TodoEn
     priority = priority.name,
     done = done,
     doneAt = doneAt,
+    reminderMinutes = reminderMinutes,
+    repeatUnit = repeat?.unit?.name,
+    repeatInterval = repeat?.interval ?: 1,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

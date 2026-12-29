@@ -270,7 +270,9 @@ class MainActivity : ComponentActivity() {
                                     onClose = viewModel::closeEditor,
                                     onUpdate = viewModel::updateEditor,
                                     onSave = {
-                                        if (editor.isEvent && editor.reminders.isNotEmpty()) {
+                                        if ((editor.isEvent && editor.reminders.isNotEmpty()) ||
+                                            (!editor.isEvent && editor.reminderMinutes != null)
+                                        ) {
                                             requestNotificationPermission()
                                         }
                                         viewModel.saveEditor()
@@ -331,6 +333,10 @@ class MainActivity : ComponentActivity() {
         if (startAt > 0L) {
             viewModel.selectDate(EventTime.toLocalDate(startAt))
             intent?.removeExtra(CalendarNotifications.EXTRA_OPEN_AT)
+        }
+        if (intent?.getBooleanExtra(CalendarNotifications.EXTRA_OPEN_TODO, false) == true) {
+            viewModel.selectBottomTab(BottomTab.TODO)
+            intent.removeExtra(CalendarNotifications.EXTRA_OPEN_TODO)
         }
     }
 }

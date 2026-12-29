@@ -55,6 +55,8 @@ import com.zenkit.calendar.domain.event.RecurrencePreset
 import com.zenkit.calendar.domain.event.RecurrenceUnit
 import com.zenkit.calendar.domain.event.ReminderPresets
 import com.zenkit.calendar.domain.todo.TodoPriority
+import com.zenkit.calendar.domain.todo.TodoReminders
+import com.zenkit.calendar.domain.todo.TodoRepeatRules
 import com.zenkit.calendar.domain.todo.TodoValidator
 import java.time.LocalDate
 import java.time.LocalTime
@@ -197,6 +199,7 @@ fun EditorScreen(
                             zone = zone,
                             pickers = pickers,
                             onUpdate = onUpdate,
+                            onReminderEnabled = onReminderEnabled,
                         )
                     }
 
@@ -759,7 +762,9 @@ private fun TodoFields(
     zone: ZoneId,
     pickers: DateTimePickerActions,
     onUpdate: ((EditorState) -> EditorState) -> Unit,
+    onReminderEnabled: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     EditorTextField(
         value = state.title,
         onValueChange = { value ->
@@ -811,6 +816,82 @@ private fun TodoFields(
                 )
             }
         }
+    }
+
+    // 重复
+    FieldCard {
+        SectionLabel(stringResource(R.string.todo_repeat_label))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TodoRepeatRules.PRESETS.forEach { preset ->
+                val selected = state.repeatPreset == preset
+                SelectChip(
+                    text = repeatPresetLabel(preset),
+                    selected = selected,
+                    onClick = {
+                        onUpdate { current ->
+                            if (preset == RecurrencePreset.NONE || current.dueDate != null) {
+                                current.copy(repeatPreset = preset)
+                            } else {
+                                current.copy(repeatPreset = preset, dueDate = today)
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        if (state.repeatPreset != RecurrencePreset.NONE) {
+            Text(
+                text = stringResource(R.string.todo_repeat_hint),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    // 提醒
+    FieldCard {
+        SectionLabel(stringResource(R.string.todo_reminder_label))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SelectChip(
+                text = todoReminderLabel(null),
+                selected = state.reminderMinutes == null,
+                onClick = { onUpdate { it.copy(reminderMinutes = null) } },
+            )
+            TodoReminders.PRESETS.forEach { preset ->
+                val selected = state.reminderMinutes == preset
+                SelectChip(
+                    text = todoReminderLabel(preset),
+                    selected = selected,
+                    onClick = {
+                        when {
+                            selected -> onUpdate { it.copy(reminderMinutes = null) }
+                            else -> {
+                                onReminderEnabled()
+                                onUpdate { current ->
+                                    current.copy(
+                                        reminderMinutes = preset,
+                                        dueDate = current.dueDate ?: today,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.todo_reminder_hint),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = scheme.onSurfaceVariant,
+        )
     }
 
     // 优先级

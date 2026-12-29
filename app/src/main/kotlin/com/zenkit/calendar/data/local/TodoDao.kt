@@ -15,6 +15,9 @@ interface TodoDao {
     @Query("SELECT * FROM todos WHERE id = :id")
     suspend fun findById(id: Long): TodoEntity?
 
+    @Query("SELECT * FROM todos ORDER BY id ASC")
+    suspend fun all(): List<TodoEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: TodoEntity): Long
 

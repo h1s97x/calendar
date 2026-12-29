@@ -1,5 +1,6 @@
 package com.zenkit.calendar.domain.todo
 
+import com.zenkit.calendar.domain.event.RecurrenceRule
 import java.time.LocalDate
 
 enum class TodoPriority(val rank: Int) {
@@ -18,6 +19,10 @@ data class Todo(
     val priority: TodoPriority = TodoPriority.NONE,
     val done: Boolean = false,
     val doneAt: Long? = null,
+    /** 提醒：截止日期当天 9:00 之前多少分钟；null = 不提醒。 */
+    val reminderMinutes: Int? = null,
+    /** 重复规则（仅使用 unit 与 interval），null = 不重复。 */
+    val repeat: RecurrenceRule? = null,
 )
 
 enum class TodoValidationError { BLANK_TITLE }

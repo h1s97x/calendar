@@ -12,6 +12,7 @@ import android.os.Build
 import com.zenkit.calendar.MainActivity
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.EventText
+import java.time.LocalDate
 
 object CalendarNotifications {
 
@@ -22,6 +23,12 @@ object CalendarNotifications {
     const val EXTRA_EVENT_START_AT = "extra_event_start_at"
     const val EXTRA_TRIGGER_AT = "extra_trigger_at"
     const val EXTRA_OPEN_AT = "extra_open_at"
+
+    const val ACTION_REMIND_TODO = "com.zenkit.calendar.action.REMIND_TODO"
+    const val EXTRA_TODO_ID = "extra_todo_id"
+    const val EXTRA_TODO_TITLE = "extra_todo_title"
+    const val EXTRA_TODO_DUE_EPOCH_DAY = "extra_todo_due_epoch_day"
+    const val EXTRA_OPEN_TODO = "extra_open_todo"
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -74,4 +81,39 @@ object CalendarNotifications {
     }
 
     fun requestCodeOf(eventId: Long): Int = (eventId xor (eventId ushr 32)).toInt()
+
+    /**
+     * 待办提醒的 requestCode 单独放在高位区间，避免与日程提醒（可能为负或任意 Int）相撞。
+     */
+    fun requestCodeOfTodo(todoId: Long): Int =
+        0x40000000 or (requestCodeOf(todoId) and 0x3FFFFFFF)
+
+    fun showTodoReminder(context: Context, todoId: Long, title: String, dueEpochDay: Long) {
+        if (!canPostNotifications(context)) return
+        ensureChannel(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_TODO, true)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            requestCodeOfTodo(todoId),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val dateText = EventText.formatDate(LocalDate.ofEpochDay(dueEpochDay), LocalDate.now().year)
+        val contentText = context.getString(R.string.notification_todo_content, dateText)
+        val notification = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setStyle(Notification.BigTextStyle().bigText(contentText))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .build()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(requestCodeOfTodo(todoId), notification)
+    }
 }

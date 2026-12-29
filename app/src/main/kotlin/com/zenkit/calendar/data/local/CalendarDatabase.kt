@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [EventEntity::class, TodoEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class CalendarDatabase : RoomDatabase() {
@@ -66,6 +66,15 @@ abstract class CalendarDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3：待办表新增提醒与重复字段。 */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `todos` ADD COLUMN `reminderMinutes` INTEGER")
+                db.execSQL("ALTER TABLE `todos` ADD COLUMN `repeatUnit` TEXT")
+                db.execSQL("ALTER TABLE `todos` ADD COLUMN `repeatInterval` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         @Volatile
         private var instance: CalendarDatabase? = null
 
@@ -76,7 +85,7 @@ abstract class CalendarDatabase : RoomDatabase() {
                     CalendarDatabase::class.java,
                     DB_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

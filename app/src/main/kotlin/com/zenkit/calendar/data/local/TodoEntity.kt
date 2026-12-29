@@ -14,6 +14,11 @@ data class TodoEntity(
     val priority: String,
     val done: Boolean,
     val doneAt: Long?,
+    /** 待办提醒：截止日 9:00 前多少分钟，null = 不提醒。 */
+    val reminderMinutes: Int?,
+    /** 重复单位（DAY/WEEK/MONTH/YEAR），null = 不重复。 */
+    val repeatUnit: String?,
+    val repeatInterval: Int,
     val createdAt: Long,
     val updatedAt: Long,
 )

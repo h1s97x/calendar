@@ -437,6 +437,22 @@ private fun TodoRow(
                 color = dueColor,
                 modifier = Modifier.padding(top = 3.dp),
             )
+            val repeatMeta = todo.repeat?.let { stringResource(R.string.todo_meta_repeat, todoRepeatLabel(it)) }
+            val reminderMeta = todo.reminderMinutes?.let {
+                stringResource(R.string.todo_meta_reminder, todoReminderLabel(it))
+            }
+            val meta = listOfNotNull(repeatMeta, reminderMeta).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             if (todo.note.isNotBlank()) {
                 Text(
                     text = todo.note,

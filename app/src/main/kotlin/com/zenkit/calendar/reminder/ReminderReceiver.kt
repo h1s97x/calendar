@@ -16,7 +16,13 @@ import kotlinx.coroutines.launch
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != CalendarNotifications.ACTION_REMIND) return
+        when (intent.action) {
+            CalendarNotifications.ACTION_REMIND -> handleEventReminder(context, intent)
+            CalendarNotifications.ACTION_REMIND_TODO -> handleTodoReminder(context, intent)
+        }
+    }
+
+    private fun handleEventReminder(context: Context, intent: Intent) {
         val eventId = intent.getLongExtra(CalendarNotifications.EXTRA_EVENT_ID, -1L)
         val startAt = intent.getLongExtra(CalendarNotifications.EXTRA_EVENT_START_AT, 0L)
         if (eventId < 0L || startAt <= 0L) return
@@ -39,5 +45,15 @@ class ReminderReceiver : BroadcastReceiver() {
                 pendingResult.finish()
             }
         }
+    }
+
+    private fun handleTodoReminder(context: Context, intent: Intent) {
+        val todoId = intent.getLongExtra(CalendarNotifications.EXTRA_TODO_ID, -1L)
+        val dueEpochDay = intent.getLongExtra(CalendarNotifications.EXTRA_TODO_DUE_EPOCH_DAY, Long.MIN_VALUE)
+        if (todoId < 0L || dueEpochDay == Long.MIN_VALUE) return
+        val title = intent.getStringExtra(CalendarNotifications.EXTRA_TODO_TITLE)
+            .orEmpty()
+            .ifBlank { context.getString(R.string.notification_todo_default_title) }
+        CalendarNotifications.showTodoReminder(context, todoId, title, dueEpochDay)
     }
 }

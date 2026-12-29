@@ -27,6 +27,11 @@ class BootReceiver : BroadcastReceiver() {
                 app.eventRepository.allWithReminders().forEach { event ->
                     app.reminderScheduler.schedule(event)
                 }
+                app.todoRepository.all().forEach { todo ->
+                    if (!todo.done && todo.reminderMinutes != null) {
+                        app.reminderScheduler.scheduleTodo(todo)
+                    }
+                }
                 CalendarWidgets.updateAll(context)
             } finally {
                 pendingResult.finish()

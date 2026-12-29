@@ -14,6 +14,7 @@ import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoDateGroup
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoPriority
+import com.zenkit.calendar.domain.todo.TodoRepeatRules
 import com.zenkit.calendar.domain.todo.TodoSort
 import java.time.LocalDate
 import java.time.YearMonth
@@ -53,6 +54,8 @@ data class EditorState(
     // 待办字段
     val dueDate: LocalDate? = null,
     val priority: TodoPriority = TodoPriority.NONE,
+    val reminderMinutes: Int? = null,
+    val repeatPreset: RecurrencePreset = RecurrencePreset.NONE,
     // 校验与确认
     val errors: Set<EditorFieldError> = emptySet(),
     val showDeleteConfirm: Boolean = false,
@@ -92,6 +95,8 @@ data class EditorState(
         note = note.trim(),
         dueDate = dueDate,
         priority = priority,
+        reminderMinutes = reminderMinutes,
+        repeat = TodoRepeatRules.ruleFor(repeatPreset),
     )
 
     companion object {
@@ -128,6 +133,9 @@ data class EditorState(
             note = todo.note,
             dueDate = todo.dueDate,
             priority = todo.priority,
+            reminderMinutes = todo.reminderMinutes,
+            repeatPreset = todo.repeat?.preset?.takeIf { it in TodoRepeatRules.PRESETS }
+                ?: RecurrencePreset.NONE,
         )
     }
 }

@@ -27,6 +27,7 @@ import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
 import com.zenkit.calendar.domain.todo.TodoRepository
+import com.zenkit.calendar.domain.todo.TodoRepeatRules
 import com.zenkit.calendar.domain.todo.TodoSort
 import com.zenkit.calendar.data.holiday.HolidayStore
 import com.zenkit.calendar.data.settings.SettingsStore
@@ -459,7 +460,8 @@ class CalendarViewModel(
                         done = existing?.done ?: false,
                         doneAt = existing?.doneAt,
                     )
-                    todoRepository.save(draft)
+                    val savedId = todoRepository.save(draft)
+                    reminderScheduler.scheduleTodo(draft.copy(id = savedId))
                     editor.value = null
                 }
             }
@@ -487,7 +489,10 @@ class CalendarViewModel(
                     reminderScheduler.cancel(id)
                     onWidgetsRefresh()
                 }
-                EditorKind.TODO -> todoRepository.delete(id)
+                EditorKind.TODO -> {
+                    todoRepository.delete(id)
+                    reminderScheduler.cancelTodo(id)
+                }
             }
         }
     }
@@ -508,11 +513,9 @@ class CalendarViewModel(
 
     fun toggleTodoDone(todo: Todo) {
         viewModelScope.launch {
-            val next = todo.copy(
-                done = !todo.done,
-                doneAt = if (!todo.done) System.currentTimeMillis() else null,
-            )
+            val next = TodoRepeatRules.toggleDone(todo, todayFlow.value, System.currentTimeMillis())
             todoRepository.save(next)
+            reminderScheduler.scheduleTodo(next)
         }
     }
 
