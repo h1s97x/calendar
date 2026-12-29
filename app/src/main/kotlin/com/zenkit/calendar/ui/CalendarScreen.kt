@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -517,6 +518,7 @@ private fun NavRow(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val titleHeight = scaledHeightDp(64, LocalDensity.current.fontScale)
     val title: String
     val subtitle: String?
     when (state.viewMode) {
@@ -562,7 +564,7 @@ private fun NavRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .height(64.dp),
+                .height(titleHeight.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

@@ -25,8 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,6 +132,8 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val cellHeight = scaledHeightDp(56, LocalDensity.current.fontScale)
+    val pickLabel = stringResource(R.string.cd_select_date, cell.date.monthValue, cell.date.dayOfMonth)
     val isWeekend = cell.date.dayOfWeek.value >= 6
     val bg by animateColorAsState(
         targetValue = when {

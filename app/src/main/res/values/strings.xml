@@ -192,6 +192,8 @@
     <string name="cd_close">关闭</string>
     <string name="cd_clear_query">清空搜索内容</string>
     <string name="cd_today_mark">今天</string>
+    <string name="cd_select_date">选择 %1$d月%2$d日</string>
+    <string name="cd_open_month">查看 %1$d月</string>
 
     <!-- 待办统计 -->
     <string name="todo_total_count">共 %1$d 项</string>
