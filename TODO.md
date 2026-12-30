@@ -9,7 +9,7 @@
 - [x] 保存前时间冲突提示：新增 `EventConflict.findConflicts` 纯逻辑（仅同类日程比较、相邻不算冲突、编辑跳过自身、重复展开并跳过排除日期、按开始时间排序）；保存日程遇冲突弹出确认弹窗（最多列 3 条 + 剩余条数），「仍要保存」继续 /「返回修改」保留编辑；重复发生项确认冲突后再进入范围选择；ViewModel 单测覆盖
 - [x] TODO 复核：`TODO.md` 剩余项均为真机 / 模拟器未验、2028 年节假日未公布或 CalDAV 与纯离线冲突，主代码无 TODO/FIXME 注释，无必须真机或受系统限制的纯代码项；本轮为竞品对标第三轮，自主选取工作日重复与保存前时间冲突提示两项纯代码能力补齐
 - [x] 单测：新增工作日重复（`RecurrenceExpanderTest` 4、`TodoSchedulingTest` 1、`EditorStateTest` 1、`IcsCodecTest` 2）、冲突检测（`EventConflictTest` 5）与 ViewModel 冲突保存流程（4），共新增 17 个
-- 本轮收尾：`:app:testDebugUnitTest` 共 248 个单测（28 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 大小见下条版本记录，`:app:ktlintCheck` 通过
+- 本轮收尾：`:app:testDebugUnitTest` 共 248 个单测（28 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 11,636,819 字节（约 11.1 MB），`:app:ktlintCheck` 通过
 - 说明：本轮未开模拟器 / 真机，工作日重复交互与视图展示、外部 ICS 工作日往返、冲突确认弹窗与编辑页新增预设 / 截止日期布局仅通过编译、ktlint、纯逻辑与 ViewModel 单测验证，见下方未验清单与 `docs/acceptance.md` 第 12 节
 
 ## 已完成（2026-12-31 · 竞品对标第二轮：搜索 2.0、ICS 待办与议程小组件）
