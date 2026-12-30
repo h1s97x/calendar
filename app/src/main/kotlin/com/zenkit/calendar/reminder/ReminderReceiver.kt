@@ -29,7 +29,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(CalendarNotifications.EXTRA_EVENT_TITLE)
             .orEmpty()
             .ifBlank { context.getString(R.string.notification_default_title) }
-        CalendarNotifications.showEventReminder(context, eventId, title, startAt)
+        val minutesBefore = intent.getIntExtra(CalendarNotifications.EXTRA_REMINDER_MINUTES, -1)
+            .takeIf { it >= 0 }
+        CalendarNotifications.showEventReminder(context, eventId, title, startAt, minutesBefore)
 
         val app = context.applicationContext as? CalendarApplication ?: return
         val firedTriggerAt = intent.getLongExtra(CalendarNotifications.EXTRA_TRIGGER_AT, 0L)

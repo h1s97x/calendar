@@ -45,6 +45,7 @@ class AlarmReminderScheduler(
                 putExtra(CalendarNotifications.EXTRA_EVENT_TITLE, event.title)
                 putExtra(CalendarNotifications.EXTRA_EVENT_START_AT, next.occurrenceStartAt)
                 putExtra(CalendarNotifications.EXTRA_TRIGGER_AT, next.triggerAt)
+                putExtra(CalendarNotifications.EXTRA_REMINDER_MINUTES, next.minutesBefore)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

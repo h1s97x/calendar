@@ -22,6 +22,7 @@ object CalendarNotifications {
     const val EXTRA_EVENT_TITLE = "extra_event_title"
     const val EXTRA_EVENT_START_AT = "extra_event_start_at"
     const val EXTRA_TRIGGER_AT = "extra_trigger_at"
+    const val EXTRA_REMINDER_MINUTES = "extra_reminder_minutes"
     const val EXTRA_OPEN_AT = "extra_open_at"
 
     const val ACTION_REMIND_TODO = "com.zenkit.calendar.action.REMIND_TODO"
@@ -49,7 +50,13 @@ object CalendarNotifications {
             true
         }
 
-    fun showEventReminder(context: Context, eventId: Long, title: String, startAt: Long) {
+    fun showEventReminder(
+        context: Context,
+        eventId: Long,
+        title: String,
+        startAt: Long,
+        minutesBefore: Int? = null,
+    ) {
         if (!canPostNotifications(context)) return
         ensureChannel(context)
 
@@ -63,10 +70,16 @@ object CalendarNotifications {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val contentText = context.getString(
-            R.string.notification_content,
-            EventText.formatDateTime(startAt),
-        )
+        val startText = EventText.formatDateTime(startAt)
+        val contentText = if (minutesBefore != null && minutesBefore >= 0) {
+            context.getString(
+                R.string.notification_content_lead,
+                reminderLeadText(context, minutesBefore),
+                startText,
+            )
+        } else {
+            context.getString(R.string.notification_content, startText)
+        }
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -78,6 +91,18 @@ object CalendarNotifications {
             .build()
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.notify(requestCodeOf(eventId), notification)
+    }
+
+    /** 通知里展示本次触发对应的提醒提前量（如「提前 10 分钟提醒」「准时提醒」）。 */
+    private fun reminderLeadText(context: Context, minutesBefore: Int): String = when {
+        minutesBefore == 0 -> context.getString(R.string.reminder_lead_at_start)
+        minutesBefore % 1440 == 0 ->
+            context.getString(R.string.reminder_lead_days, minutesBefore / 1440)
+
+        minutesBefore % 60 == 0 ->
+            context.getString(R.string.reminder_lead_hours, minutesBefore / 60)
+
+        else -> context.getString(R.string.reminder_lead_minutes, minutesBefore)
     }
 
     fun requestCodeOf(eventId: Long): Int = (eventId xor (eventId ushr 32)).toInt()

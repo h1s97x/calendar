@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +61,7 @@ import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.EventValidator
 import com.zenkit.calendar.domain.event.RecurrencePreset
 import com.zenkit.calendar.domain.event.RecurrenceUnit
+import com.zenkit.calendar.domain.event.ReminderCustom
 import com.zenkit.calendar.domain.event.ReminderPresets
 import com.zenkit.calendar.domain.todo.TodoPriority
 import com.zenkit.calendar.domain.todo.TodoReminders
@@ -485,6 +489,7 @@ private fun EditorTextField(
     minLines: Int = 1,
     maxLines: Int = 1,
     isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     val scheme = MaterialTheme.colorScheme
     OutlinedTextField(
@@ -497,6 +502,7 @@ private fun EditorTextField(
         minLines = if (singleLine) 1 else minLines,
         maxLines = if (singleLine) 1 else maxLines,
         isError = isError,
+        keyboardOptions = keyboardOptions,
         shape = CalendarShapes.Field,
         textStyle = MaterialTheme.typography.bodyLarge,
         colors = OutlinedTextFieldDefaults.colors(
@@ -859,6 +865,79 @@ private fun EventFields(
                     },
                 )
             }
+        }
+        val customReminders = state.reminders.filter { it !in ReminderPresets.ALL }
+        var customAmount by rememberSaveable(state.id) { mutableStateOf("") }
+        var customUnitIndex by rememberSaveable(state.id) { mutableStateOf(0) }
+        val customUnit = ReminderCustom.Unit.entries[customUnitIndex]
+        val parsedAmount = customAmount.toIntOrNull()
+        val customMinutes = parsedAmount?.let { ReminderCustom.toMinutes(it, customUnit) }
+        if (customReminders.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                customReminders.forEach { minutes ->
+                    SelectChip(
+                        text = reminderLabel(minutes),
+                        selected = true,
+                        onClick = {
+                            onUpdate { current ->
+                                current.copy(reminders = current.reminders - minutes)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.reminder_custom_label),
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = scheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EditorTextField(
+                value = customAmount,
+                onValueChange = { value ->
+                    customAmount = value.filter { it.isDigit() }.take(6)
+                },
+                label = stringResource(R.string.reminder_custom_amount_label),
+                placeholder = stringResource(R.string.reminder_custom_amount_hint),
+                modifier = Modifier.weight(1f),
+                isError = customAmount.isNotEmpty() && customMinutes == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            PillButton(
+                text = stringResource(R.string.reminder_custom_add),
+                onClick = {
+                    val minutes = parsedAmount?.let { ReminderCustom.toMinutes(it, customUnit) }
+                    if (minutes != null) {
+                        onReminderEnabled()
+                        onUpdate { current ->
+                            current.copy(reminders = ReminderCustom.add(current.reminders, minutes))
+                        }
+                        customAmount = ""
+                    }
+                },
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReminderCustom.Unit.entries.forEachIndexed { index, unit ->
+                SelectChip(
+                    text = reminderUnitLabel(unit),
+                    selected = customUnit == unit,
+                    onClick = { customUnitIndex = index },
+                )
+            }
+        }
+        if (customAmount.isNotEmpty() && customMinutes == null) {
+            ErrorText(stringResource(R.string.reminder_custom_invalid))
         }
         if (state.errors.contains(EditorFieldError.REMINDER_INVALID)) {
             ErrorText(stringResource(R.string.error_invalid_reminder))
@@ -1263,6 +1342,15 @@ private fun repeatPresetLabel(preset: RecurrencePreset): String = stringResource
         RecurrencePreset.MONTHLY -> R.string.repeat_monthly
         RecurrencePreset.YEARLY -> R.string.repeat_yearly
         RecurrencePreset.CUSTOM -> R.string.repeat_custom
+    },
+)
+
+@Composable
+private fun reminderUnitLabel(unit: ReminderCustom.Unit): String = stringResource(
+    when (unit) {
+        ReminderCustom.Unit.MINUTE -> R.string.reminder_unit_minute
+        ReminderCustom.Unit.HOUR -> R.string.reminder_unit_hour
+        ReminderCustom.Unit.DAY -> R.string.reminder_unit_day
     },
 )
 

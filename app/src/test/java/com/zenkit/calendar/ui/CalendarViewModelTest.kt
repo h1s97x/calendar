@@ -12,6 +12,7 @@ import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.RecurrencePreset
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
+import com.zenkit.calendar.domain.event.ReminderCustom
 import com.zenkit.calendar.domain.event.SearchQuery
 import com.zenkit.calendar.domain.holiday.HolidayDay
 import com.zenkit.calendar.domain.holiday.HolidayRepository
@@ -745,6 +746,29 @@ class CalendarViewModelTest {
         assertEquals(listOf(100L, 101L), f.reminderScheduler.scheduledEvents.map { it.id })
         assertEquals(target, f.vm.uiState.value.selectedDate)
         assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `saveEditor persists multiple preset and custom reminders sorted`() {
+        val f = fix()
+        f.vm.newEvent()
+        val custom = ReminderCustom.add(
+            listOf(0, 30, 2880, 10, 30),
+            ReminderCustom.toMinutes(2, ReminderCustom.Unit.HOUR)!!,
+        )
+        f.vm.updateEditor {
+            it.copy(
+                title = "多提醒",
+                startAt = millisAt(today, 9),
+                endAt = millisAt(today, 10),
+                reminders = custom,
+            )
+        }
+        f.vm.saveEditor()
+
+        val saved = f.eventRepository.saved.single()
+        assertEquals(listOf(0, 10, 30, 120, 2880), saved.reminders)
+        assertEquals(listOf(0, 10, 30, 120, 2880), f.reminderScheduler.scheduledEvents.single().reminders)
     }
 
     @Test

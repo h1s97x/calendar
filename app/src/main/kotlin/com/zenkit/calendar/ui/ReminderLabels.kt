@@ -6,14 +6,16 @@ import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
 
-/** 提醒文案：null = 不提醒，0 = 准时提醒。 */
+/** 提醒文案：null = 不提醒，0 = 准时提醒；整小时 / 整天的提前量按小时 / 天展示。 */
 @Composable
 fun reminderLabel(minutes: Int?): String = when (minutes) {
     null -> stringResource(R.string.reminder_none)
     0 -> stringResource(R.string.reminder_at_start)
-    60 -> stringResource(R.string.reminder_one_hour)
-    1440 -> stringResource(R.string.reminder_one_day)
-    else -> stringResource(R.string.reminder_minutes_before, minutes)
+    else -> when {
+        minutes % 1440 == 0 -> stringResource(R.string.reminder_days_before, minutes / 1440)
+        minutes % 60 == 0 -> stringResource(R.string.reminder_hours_before, minutes / 60)
+        else -> stringResource(R.string.reminder_minutes_before, minutes)
+    }
 }
 
 /** 待办提醒文案：以截止日期当天 9:00 为基准。 */
