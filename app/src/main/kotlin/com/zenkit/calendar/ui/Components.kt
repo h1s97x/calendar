@@ -492,24 +492,28 @@ internal fun priorityColor(priority: TodoPriority): Color {
 
 @Composable
 internal fun recurrenceSummary(rule: RecurrenceRule): String {
-    val unitText = stringResource(
-        when (rule.unit) {
-            RecurrenceUnit.DAY -> R.string.repeat_unit_day
-            RecurrenceUnit.WEEK -> R.string.repeat_unit_week
-            RecurrenceUnit.MONTH -> R.string.repeat_unit_month
-            RecurrenceUnit.YEAR -> R.string.repeat_unit_year
-        },
-    )
-    val base = if (rule.interval == 1) {
+    val base = if (rule.unit == RecurrenceUnit.WORKDAY) {
+        stringResource(R.string.repeat_workdays)
+    } else if (rule.interval == 1) {
         stringResource(
             when (rule.unit) {
                 RecurrenceUnit.DAY -> R.string.repeat_daily
                 RecurrenceUnit.WEEK -> R.string.repeat_weekly
                 RecurrenceUnit.MONTH -> R.string.repeat_monthly
                 RecurrenceUnit.YEAR -> R.string.repeat_yearly
+                RecurrenceUnit.WORKDAY -> R.string.repeat_workdays
             },
         )
     } else {
+        val unitText = stringResource(
+            when (rule.unit) {
+                RecurrenceUnit.DAY -> R.string.repeat_unit_day
+                RecurrenceUnit.WEEK -> R.string.repeat_unit_week
+                RecurrenceUnit.MONTH -> R.string.repeat_unit_month
+                RecurrenceUnit.YEAR -> R.string.repeat_unit_year
+                RecurrenceUnit.WORKDAY -> R.string.repeat_workdays
+            },
+        )
         stringResource(R.string.repeat_every_n, rule.interval, unitText)
     }
     val until = rule.until

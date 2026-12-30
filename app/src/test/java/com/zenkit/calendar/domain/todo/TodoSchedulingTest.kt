@@ -55,6 +55,7 @@ class TodoSchedulingTest {
         assertNull(TodoRepeatRules.ruleFor(RecurrencePreset.CUSTOM))
         assertEquals(RecurrenceRule.DAILY, TodoRepeatRules.ruleFor(RecurrencePreset.DAILY))
         assertEquals(RecurrenceRule.WEEKLY, TodoRepeatRules.ruleFor(RecurrencePreset.WEEKLY))
+        assertEquals(RecurrenceRule.WORKDAYS, TodoRepeatRules.ruleFor(RecurrencePreset.WORKDAYS))
         assertEquals(RecurrenceRule.MONTHLY, TodoRepeatRules.ruleFor(RecurrencePreset.MONTHLY))
         assertEquals(RecurrenceRule.YEARLY, TodoRepeatRules.ruleFor(RecurrencePreset.YEARLY))
         assertEquals(
@@ -62,11 +63,59 @@ class TodoSchedulingTest {
                 RecurrencePreset.NONE,
                 RecurrencePreset.DAILY,
                 RecurrencePreset.WEEKLY,
+                RecurrencePreset.WORKDAYS,
                 RecurrencePreset.MONTHLY,
                 RecurrencePreset.YEARLY,
             ),
             TodoRepeatRules.PRESETS,
         )
+    }
+
+    @Test
+    fun `workday repeat skips weekend when advancing`() {
+        // 2026-12-31 周四 → 2027-01-01 周五
+        assertEquals(
+            LocalDate.of(2027, 1, 1),
+            TodoRepeatRules.advance(LocalDate.of(2026, 12, 31), RecurrenceRule.WORKDAYS),
+        )
+        // 周五 → 下周一
+        assertEquals(
+            LocalDate.of(2027, 1, 4),
+            TodoRepeatRules.advance(LocalDate.of(2027, 1, 1), RecurrenceRule.WORKDAYS),
+        )
+        // 周六、周日 → 下周一
+        assertEquals(
+            LocalDate.of(2027, 1, 4),
+            TodoRepeatRules.advance(LocalDate.of(2027, 1, 2), RecurrenceRule.WORKDAYS),
+        )
+        assertEquals(
+            LocalDate.of(2027, 1, 4),
+            TodoRepeatRules.advance(LocalDate.of(2027, 1, 3), RecurrenceRule.WORKDAYS),
+        )
+        // 跨周顺延：过期工作日待办顺延到 today 之后的下一个工作日，跳过周末
+        assertEquals(
+            LocalDate.of(2026, 12, 29),
+            TodoRepeatRules.nextDueDate(LocalDate.of(2026, 12, 18), RecurrenceRule.WORKDAYS, today),
+        )
+        assertEquals(
+            LocalDate.of(2026, 12, 28),
+            TodoRepeatRules.nextDueDate(
+                LocalDate.of(2026, 12, 18),
+                RecurrenceRule.WORKDAYS,
+                LocalDate.of(2026, 12, 25),
+            ),
+        )
+        // 勾选完成后保持进行中并顺延到下一个工作日
+        val todo = Todo(
+            id = 10L,
+            title = "写周报",
+            dueDate = LocalDate.of(2027, 1, 1),
+            repeat = RecurrenceRule.WORKDAYS,
+        )
+        val next = TodoRepeatRules.toggleDone(todo, LocalDate.of(2027, 1, 1), millisAt(LocalDate.of(2027, 1, 1), 10))
+        assertFalse(next.done)
+        assertEquals(LocalDate.of(2027, 1, 4), next.dueDate)
+        assertEquals(RecurrenceRule.WORKDAYS, next.repeat)
     }
 
     @Test

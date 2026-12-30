@@ -465,4 +465,90 @@ class IcsCodecTest {
         assertEquals(listOf("会议"), IcsCodec.import(text, shanghai).map { it.title })
         assertEquals(listOf("买牛奶"), IcsCodec.importTodos(text, shanghai).map { it.title })
     }
+
+    @Test
+    fun `workday recurrence exports byday and round trips event and todo`() {
+        val event = CalendarEvent(
+            id = 2L,
+            title = "晨会",
+            startAt = millis(LocalDate.of(2027, 1, 11), 9),
+            endAt = millis(LocalDate.of(2027, 1, 11), 10),
+            recurrence = RecurrenceRule.WORKDAYS,
+        )
+        val todo = Todo(
+            id = 3L,
+            title = "写日报",
+            dueDate = LocalDate.of(2027, 1, 11),
+            repeat = RecurrenceRule.WORKDAYS,
+        )
+        val text = IcsCodec.export(listOf(event), shanghai, nowMillis = 0L, todos = listOf(todo))
+        assertEquals(2, Regex("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR").findAll(text).count())
+        val restoredEvent = IcsCodec.import(text, shanghai).single()
+        assertEquals(RecurrenceRule.WORKDAYS, restoredEvent.recurrence)
+        val restoredTodo = IcsCodec.importTodos(text, shanghai).single()
+        assertEquals(RecurrenceRule.WORKDAYS, restoredTodo.repeat)
+
+        // 带截止日期的工作日重复（全天日程导出日期形式的 UNTIL）
+        val bounded = event.copy(
+            allDay = true,
+            startAt = EventTime.dayStartMillis(LocalDate.of(2027, 1, 11), shanghai),
+            endAt = EventTime.dayStartMillis(LocalDate.of(2027, 1, 12), shanghai),
+            recurrence = RecurrenceRule(RecurrenceUnit.WORKDAY, 1, LocalDate.of(2027, 6, 30)),
+        )
+        val boundedText = IcsCodec.export(listOf(bounded), shanghai, nowMillis = 0L)
+        assertTrue(boundedText.contains("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20270630"))
+        assertEquals(
+            RecurrenceRule(RecurrenceUnit.WORKDAY, 1, LocalDate.of(2027, 6, 30)),
+            IcsCodec.import(boundedText, shanghai).single().recurrence,
+        )
+    }
+
+    @Test
+    fun `import recognizes workday byday list and range but keeps other weekly rules`() {
+        val text = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "DTSTART:20270111T090000",
+            "SUMMARY:列表工作日",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20270111T090000",
+            "SUMMARY:范围工作日",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO-FR;UNTIL=20270630",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20270111T090000",
+            "SUMMARY:乱序工作日",
+            "RRULE:FREQ=WEEKLY;BYDAY=FR,MO,WE,TU,TH",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20270111T090000",
+            "SUMMARY:部分星期",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20270111T090000",
+            "SUMMARY:双周工作日",
+            "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "DTSTART:20270111T090000",
+            "SUMMARY:包含周末",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        val parsed = IcsCodec.import(text, shanghai)
+        assertEquals(6, parsed.size)
+        assertEquals(RecurrenceRule.WORKDAYS, parsed[0].recurrence)
+        assertEquals(
+            RecurrenceRule(RecurrenceUnit.WORKDAY, 1, LocalDate.of(2027, 6, 30)),
+            parsed[1].recurrence,
+        )
+        assertEquals(RecurrenceRule.WORKDAYS, parsed[2].recurrence)
+        assertEquals(RecurrenceRule.WEEKLY, parsed[3].recurrence)
+        assertEquals(RecurrenceRule(RecurrenceUnit.WEEK, 2), parsed[4].recurrence)
+        assertEquals(RecurrenceRule.WEEKLY, parsed[5].recurrence)
+    }
 }

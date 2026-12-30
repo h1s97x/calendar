@@ -34,9 +34,10 @@ fun todoReminderLabel(minutes: Int?): String = when (minutes) {
     }
 }
 
-/** 待办重复文案：每天 / 每周 / 每月 / 每年，间隔大于 1 时显示“每 N 天”。 */
+/** 待办重复文案：每天 / 每周 / 工作日 / 每月 / 每年，间隔大于 1 时显示“每 N 天”。 */
 @Composable
 fun todoRepeatLabel(rule: RecurrenceRule): String {
+    if (rule.unit == RecurrenceUnit.WORKDAY) return stringResource(R.string.repeat_workdays)
     if (rule.interval > 1) {
         val unitText = stringResource(
             when (rule.unit) {
@@ -44,6 +45,7 @@ fun todoRepeatLabel(rule: RecurrenceRule): String {
                 RecurrenceUnit.WEEK -> R.string.repeat_unit_week
                 RecurrenceUnit.MONTH -> R.string.repeat_unit_month
                 RecurrenceUnit.YEAR -> R.string.repeat_unit_year
+                RecurrenceUnit.WORKDAY -> R.string.repeat_workdays
             },
         )
         return stringResource(R.string.repeat_every_n, rule.interval, unitText)
@@ -54,6 +56,7 @@ fun todoRepeatLabel(rule: RecurrenceRule): String {
             RecurrenceUnit.WEEK -> R.string.repeat_weekly
             RecurrenceUnit.MONTH -> R.string.repeat_monthly
             RecurrenceUnit.YEAR -> R.string.repeat_yearly
+            RecurrenceUnit.WORKDAY -> R.string.repeat_workdays
         },
     )
 }

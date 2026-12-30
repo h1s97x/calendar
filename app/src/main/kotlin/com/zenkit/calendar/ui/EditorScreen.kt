@@ -719,6 +719,10 @@ private fun EventFields(
                                     recurrenceInterval = 1,
                                     recurrenceUntil = null,
                                 )
+                                RecurrencePreset.WORKDAYS -> current.copy(
+                                    recurrencePreset = preset,
+                                    recurrenceUntil = null,
+                                )
                                 RecurrencePreset.MONTHLY -> current.copy(
                                     recurrencePreset = preset,
                                     recurrenceUnit = RecurrenceUnit.MONTH,
@@ -778,7 +782,7 @@ private fun EventFields(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RecurrenceUnit.entries.forEach { unit ->
+                RecurrenceUnit.entries.filter { it != RecurrenceUnit.WORKDAY }.forEach { unit ->
                     SelectChip(
                         text = repeatUnitLabel(unit),
                         selected = state.recurrenceUnit == unit,
@@ -786,6 +790,8 @@ private fun EventFields(
                     )
                 }
             }
+        }
+        if (state.recurrencePreset == RecurrencePreset.CUSTOM || state.recurrencePreset == RecurrencePreset.WORKDAYS) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.repeat_until_label),
@@ -1339,6 +1345,7 @@ private fun repeatPresetLabel(preset: RecurrencePreset): String = stringResource
         RecurrencePreset.NONE -> R.string.repeat_none
         RecurrencePreset.DAILY -> R.string.repeat_daily
         RecurrencePreset.WEEKLY -> R.string.repeat_weekly
+        RecurrencePreset.WORKDAYS -> R.string.repeat_workdays
         RecurrencePreset.MONTHLY -> R.string.repeat_monthly
         RecurrencePreset.YEARLY -> R.string.repeat_yearly
         RecurrencePreset.CUSTOM -> R.string.repeat_custom
@@ -1361,5 +1368,6 @@ private fun repeatUnitLabel(unit: RecurrenceUnit): String = stringResource(
         RecurrenceUnit.WEEK -> R.string.repeat_unit_week
         RecurrenceUnit.MONTH -> R.string.repeat_unit_month
         RecurrenceUnit.YEAR -> R.string.repeat_unit_year
+        RecurrenceUnit.WORKDAY -> R.string.repeat_workdays
     },
 )

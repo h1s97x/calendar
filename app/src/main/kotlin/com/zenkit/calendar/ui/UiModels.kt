@@ -85,6 +85,7 @@ data class EditorState(
         RecurrencePreset.NONE -> null
         RecurrencePreset.DAILY -> RecurrenceRule.DAILY
         RecurrencePreset.WEEKLY -> RecurrenceRule.WEEKLY
+        RecurrencePreset.WORKDAYS -> RecurrenceRule(RecurrenceUnit.WORKDAY, 1, recurrenceUntil)
         RecurrencePreset.MONTHLY -> RecurrenceRule.MONTHLY
         RecurrencePreset.YEARLY -> RecurrenceRule.YEARLY
         RecurrencePreset.CUSTOM -> RecurrenceRule(
@@ -136,7 +137,7 @@ data class EditorState(
                 category = event.category,
                 reminders = event.reminders.filter { it >= 0 }.distinct().sorted(),
                 recurrencePreset = rule?.preset ?: RecurrencePreset.NONE,
-                recurrenceUnit = rule?.unit ?: RecurrenceUnit.DAY,
+                recurrenceUnit = rule?.unit?.takeIf { it != RecurrenceUnit.WORKDAY } ?: RecurrenceUnit.DAY,
                 recurrenceInterval = rule?.interval ?: 1,
                 recurrenceUntil = rule?.until,
                 excludedDates = event.excludedDates,

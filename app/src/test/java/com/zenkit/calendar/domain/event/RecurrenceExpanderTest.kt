@@ -429,4 +429,132 @@ class RecurrenceExpanderTest {
         )
         assertEquals(listOf(0, 2), hits.map { it.index })
     }
+
+    @Test
+    fun `workday recurrence skips weekend from monday anchor`() {
+        // 2027-01-11 为周一
+        val event = timedEvent(
+            millisAt(2027, 1, 11, 9, 0),
+            millisAt(2027, 1, 11, 10, 0),
+            RecurrenceRule.WORKDAYS,
+        )
+        val hits = RecurrenceExpander.occurrencesInRange(
+            event,
+            dayStart(2027, 1, 11),
+            dayStart(2027, 1, 20),
+            zone,
+        )
+        assertEquals(
+            listOf(
+                LocalDate.of(2027, 1, 11),
+                LocalDate.of(2027, 1, 12),
+                LocalDate.of(2027, 1, 13),
+                LocalDate.of(2027, 1, 14),
+                LocalDate.of(2027, 1, 15),
+                LocalDate.of(2027, 1, 18),
+                LocalDate.of(2027, 1, 19),
+            ),
+            hits.map { EventTime.toLocalDate(it.startAt, zone) },
+        )
+        assertEquals((0..6).toList(), hits.map { it.index })
+        hits.forEach { occurrence ->
+            assertEquals(EventTime.ONE_HOUR_MILLIS, occurrence.endAt - occurrence.startAt)
+        }
+    }
+
+    @Test
+    fun `workday recurrence keeps weekend anchor then continues monday`() {
+        // 2027-01-16 为周六，锚点保留；之后从下周一 2027-01-18 起按工作日推进
+        val saturdayRule = RecurrenceRule.WORKDAYS
+        val saturday = LocalDate.of(2027, 1, 16)
+        assertEquals(
+            listOf(
+                LocalDate.of(2027, 1, 16),
+                LocalDate.of(2027, 1, 18),
+                LocalDate.of(2027, 1, 19),
+                LocalDate.of(2027, 1, 20),
+                LocalDate.of(2027, 1, 21),
+                LocalDate.of(2027, 1, 22),
+                LocalDate.of(2027, 1, 25),
+            ),
+            (0..6).map { recurrenceDateAt(saturday, saturdayRule, it) },
+        )
+        // 周五锚点：周四之后直接跳到下周一
+        val friday = LocalDate.of(2027, 1, 15)
+        assertEquals(
+            listOf(
+                LocalDate.of(2027, 1, 15),
+                LocalDate.of(2027, 1, 18),
+                LocalDate.of(2027, 1, 19),
+            ),
+            (0..2).map { recurrenceDateAt(friday, saturdayRule, it) },
+        )
+        // 周三锚点：周内剩余周四、周五后跳下周一
+        val wednesday = LocalDate.of(2027, 1, 13)
+        assertEquals(
+            listOf(
+                LocalDate.of(2027, 1, 13),
+                LocalDate.of(2027, 1, 14),
+                LocalDate.of(2027, 1, 15),
+                LocalDate.of(2027, 1, 18),
+            ),
+            (0..3).map { recurrenceDateAt(wednesday, saturdayRule, it) },
+        )
+        // 发生日期辅助与展开一致
+        assertEquals(
+            LocalDate.of(2027, 1, 25),
+            RecurrenceEdits.occurrenceDate(saturday.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), saturdayRule, 6, zone),
+        )
+    }
+
+    @Test
+    fun `workday recurrence respects until excluded dates and far future range`() {
+        val event = timedEvent(
+            millisAt(2027, 1, 11, 9, 0),
+            millisAt(2027, 1, 11, 10, 0),
+            RecurrenceRule(RecurrenceUnit.WORKDAY, 1, LocalDate.of(2027, 1, 19)),
+        ).copy(excludedDates = setOf(LocalDate.of(2027, 1, 13)))
+        val hits = RecurrenceExpander.occurrencesInRange(
+            event,
+            dayStart(2027, 1, 11),
+            dayStart(2027, 1, 25),
+            zone,
+        )
+        assertEquals(
+            listOf(
+                LocalDate.of(2027, 1, 11),
+                LocalDate.of(2027, 1, 12),
+                LocalDate.of(2027, 1, 14),
+                LocalDate.of(2027, 1, 15),
+                LocalDate.of(2027, 1, 18),
+                LocalDate.of(2027, 1, 19),
+            ),
+            hits.map { EventTime.toLocalDate(it.startAt, zone) },
+        )
+        // 远期区间二分探测：2027-01-11 周一起的工作日，查到 2027-02-01 周一
+        val later = RecurrenceExpander.occurrencesInRange(
+            event.copy(recurrence = RecurrenceRule.WORKDAYS),
+            dayStart(2027, 2, 1),
+            dayStart(2027, 2, 3),
+            zone,
+        )
+        assertEquals(
+            listOf(LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 2)),
+            later.map { EventTime.toLocalDate(it.startAt, zone) },
+        )
+        // 2027-01-11 到 2027-02-01 共 15 个工作日
+        assertEquals(listOf(15, 16), later.map { it.index })
+    }
+
+    @Test
+    fun `workdays rule rejects custom interval`() {
+        assertTrue(
+            runCatching { RecurrenceRule(RecurrenceUnit.WORKDAY, 2) }.isFailure,
+        )
+        assertEquals(RecurrencePreset.WORKDAYS, RecurrenceRule.WORKDAYS.preset)
+        assertEquals(
+            RecurrencePreset.WORKDAYS,
+            RecurrenceRule(RecurrenceUnit.WORKDAY, 1, LocalDate.of(2027, 6, 30)).preset,
+        )
+    }
 }

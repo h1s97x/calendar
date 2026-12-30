@@ -59,10 +59,28 @@ class EditorStateTest {
         assertNull(ruleOf(RecurrencePreset.NONE))
         assertEquals(RecurrenceRule.DAILY, ruleOf(RecurrencePreset.DAILY))
         assertEquals(RecurrenceRule.WEEKLY, ruleOf(RecurrencePreset.WEEKLY))
+        assertEquals(RecurrenceRule.WORKDAYS, ruleOf(RecurrencePreset.WORKDAYS))
         assertEquals(RecurrenceRule.MONTHLY, ruleOf(RecurrencePreset.MONTHLY))
         assertEquals(RecurrenceRule.YEARLY, ruleOf(RecurrencePreset.YEARLY))
 
         val until = LocalDate.of(2027, 3, 1)
+        assertEquals(
+            RecurrenceRule(RecurrenceUnit.WORKDAY, 1, until),
+            EditorState(
+                kind = EditorKind.EVENT,
+                recurrencePreset = RecurrencePreset.WORKDAYS,
+                recurrenceUntil = until,
+            ).recurrenceRule(),
+        )
+        // 工作日重复不沿用自定义间隔
+        assertEquals(
+            RecurrenceRule.WORKDAYS,
+            EditorState(
+                kind = EditorKind.EVENT,
+                recurrencePreset = RecurrencePreset.WORKDAYS,
+                recurrenceInterval = 3,
+            ).recurrenceRule(),
+        )
         val custom = EditorState(
             kind = EditorKind.EVENT,
             recurrencePreset = RecurrencePreset.CUSTOM,
@@ -113,6 +131,33 @@ class EditorStateTest {
         assertNull(state.occurrenceDate)
         assertFalse(state.isRecurringOccurrence)
         assertEquals(event, state.toEvent())
+    }
+
+    @Test
+    fun `for event round trips workday recurrence with and without until`() {
+        val base = CalendarEvent(
+            id = 5L,
+            title = "站会",
+            startAt = millisAt(2027, 1, 11, 9, 0),
+            endAt = millisAt(2027, 1, 11, 9, 30),
+        )
+        val plain = EditorState.forEvent(base.copy(recurrence = RecurrenceRule.WORKDAYS))
+        assertEquals(RecurrencePreset.WORKDAYS, plain.recurrencePreset)
+        assertEquals(RecurrenceUnit.DAY, plain.recurrenceUnit)
+        assertEquals(1, plain.recurrenceInterval)
+        assertNull(plain.recurrenceUntil)
+        assertEquals(RecurrenceRule.WORKDAYS, plain.toEvent().recurrence)
+
+        val until = LocalDate.of(2027, 6, 30)
+        val bounded = EditorState.forEvent(
+            base.copy(recurrence = RecurrenceRule(RecurrenceUnit.WORKDAY, 1, until)),
+        )
+        assertEquals(RecurrencePreset.WORKDAYS, bounded.recurrencePreset)
+        assertEquals(until, bounded.recurrenceUntil)
+        assertEquals(
+            RecurrenceRule(RecurrenceUnit.WORKDAY, 1, until),
+            bounded.toEvent().recurrence,
+        )
     }
 
     @Test

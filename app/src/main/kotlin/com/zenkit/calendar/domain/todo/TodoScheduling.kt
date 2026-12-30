@@ -51,6 +51,7 @@ object TodoRepeatRules {
         RecurrencePreset.NONE,
         RecurrencePreset.DAILY,
         RecurrencePreset.WEEKLY,
+        RecurrencePreset.WORKDAYS,
         RecurrencePreset.MONTHLY,
         RecurrencePreset.YEARLY,
     )
@@ -58,6 +59,7 @@ object TodoRepeatRules {
     fun ruleFor(preset: RecurrencePreset): RecurrenceRule? = when (preset) {
         RecurrencePreset.DAILY -> RecurrenceRule.DAILY
         RecurrencePreset.WEEKLY -> RecurrenceRule.WEEKLY
+        RecurrencePreset.WORKDAYS -> RecurrenceRule.WORKDAYS
         RecurrencePreset.MONTHLY -> RecurrenceRule.MONTHLY
         RecurrencePreset.YEARLY -> RecurrenceRule.YEARLY
         RecurrencePreset.NONE, RecurrencePreset.CUSTOM -> null
@@ -68,6 +70,14 @@ object TodoRepeatRules {
         RecurrenceUnit.WEEK -> date.plusWeeks(rule.interval.toLong())
         RecurrenceUnit.MONTH -> date.plusMonths(rule.interval.toLong())
         RecurrenceUnit.YEAR -> date.plusYears(rule.interval.toLong())
+        RecurrenceUnit.WORKDAY -> nextWorkday(date)
+    }
+
+    /** 下一个工作日（周一至周五），跳过周六、周日。 */
+    private fun nextWorkday(date: LocalDate): LocalDate {
+        var next = date.plusDays(1)
+        while (next.dayOfWeek.value > 5) next = next.plusDays(1)
+        return next
     }
 
     /** 从 [dueDate] 起顺延，直到落在 [today] 之后的下一次截止日期。 */

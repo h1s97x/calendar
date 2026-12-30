@@ -111,6 +111,7 @@ object ReminderPlanner {
             RecurrenceUnit.WEEK -> rule.interval.toLong() * 7L
             RecurrenceUnit.MONTH -> rule.interval.toLong() * 31L
             RecurrenceUnit.YEAR -> rule.interval.toLong() * 366L
+            RecurrenceUnit.WORKDAY -> 7L
         }
         val lookaheadMillis = maxOf(periodDays + 2L, 370L) * 24L * 60L * 60L * 1000L
         val occurrences = RecurrenceExpander.occurrencesInRange(

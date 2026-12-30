@@ -108,6 +108,7 @@
     <string name="repeat_none">不重复</string>
     <string name="repeat_daily">每天</string>
     <string name="repeat_weekly">每周</string>
+    <string name="repeat_workdays">工作日</string>
     <string name="repeat_monthly">每月</string>
     <string name="repeat_yearly">每年</string>
     <string name="repeat_custom">自定义</string>

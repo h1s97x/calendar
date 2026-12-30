@@ -33,6 +33,8 @@ object IcsCodec {
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT)
     private val LOCAL_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss", Locale.ROOT)
     private val UTC_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT)
+    private val WEEKDAY_CODES_LIST = listOf("MO", "TU", "WE", "TH", "FR")
+    private const val WORKDAY_CODES = "MO,TU,WE,TH,FR"
 
     /** 把日程与待办导出为完整 VCALENDAR 文本（CRLF 换行、75 字节折行）。 */
     fun export(
@@ -73,6 +75,7 @@ object IcsCodec {
             event.recurrence?.let { rule ->
                 val sb = StringBuilder("RRULE:FREQ=${freqName(rule.unit)}")
                 if (rule.interval > 1) sb.append(";INTERVAL=${rule.interval}")
+                if (rule.unit == RecurrenceUnit.WORKDAY) sb.append(";BYDAY=$WORKDAY_CODES")
                 rule.until?.let { until ->
                     if (event.allDay) {
                         sb.append(";UNTIL=${until.format(DATE_FMT)}")
@@ -126,6 +129,7 @@ object IcsCodec {
             todo.repeat?.let { rule ->
                 val sb = StringBuilder("RRULE:FREQ=${freqName(rule.unit)}")
                 if (rule.interval > 1) sb.append(";INTERVAL=${rule.interval}")
+                if (rule.unit == RecurrenceUnit.WORKDAY) sb.append(";BYDAY=$WORKDAY_CODES")
                 line(sb.toString())
             }
             val reminder = todo.reminderMinutes
@@ -205,7 +209,7 @@ object IcsCodec {
 
     private fun freqName(unit: RecurrenceUnit): String = when (unit) {
         RecurrenceUnit.DAY -> "DAILY"
-        RecurrenceUnit.WEEK -> "WEEKLY"
+        RecurrenceUnit.WEEK, RecurrenceUnit.WORKDAY -> "WEEKLY"
         RecurrenceUnit.MONTH -> "MONTHLY"
         RecurrenceUnit.YEAR -> "YEARLY"
     }
@@ -334,7 +338,30 @@ object IcsCodec {
             val v = raw.trim().trim('"')
             runCatching { LocalDate.parse(v.take(8), DATE_FMT) }.getOrNull()
         }
+        if (unit == RecurrenceUnit.WEEK && interval == 1 && isWorkdaysByDay(parts["BYDAY"])) {
+            return RecurrenceRule(unit = RecurrenceUnit.WORKDAY, interval = 1, until = until)
+        }
         return RecurrenceRule(unit = unit, interval = interval, until = until)
+    }
+
+    /** 外部 RRULE 的 BYDAY 恰好是周一至周五（如 MO,TU,WE,TH,FR 或 MO-FR）时按工作日重复处理。 */
+    private fun isWorkdaysByDay(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val codes = LinkedHashSet<String>()
+        for (token in raw.trim().trim('"').uppercase(Locale.ROOT).split(',')) {
+            val part = token.trim()
+            if (part.isEmpty()) return false
+            if (part.contains('-')) {
+                val start = WEEKDAY_CODES_LIST.indexOf(part.substringBefore('-'))
+                val end = WEEKDAY_CODES_LIST.indexOf(part.substringAfter('-'))
+                if (start < 0 || end < 0 || start > end) return false
+                for (i in start..end) codes += WEEKDAY_CODES_LIST[i]
+            } else {
+                if (part !in WEEKDAY_CODES_LIST) return false
+                codes += part
+            }
+        }
+        return codes.size == WEEKDAY_CODES_LIST.size && codes.all { it in WEEKDAY_CODES_LIST }
     }
 
     private fun parseDurationMinutes(body: String): Int? {

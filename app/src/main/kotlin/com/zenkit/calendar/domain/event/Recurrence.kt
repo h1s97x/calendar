@@ -6,14 +6,15 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-/** 重复周期的单位。 */
-enum class RecurrenceUnit { DAY, WEEK, MONTH, YEAR }
+/** 重复周期的单位。WORKDAY 表示每个工作日（周一至周五），固定间隔为 1。 */
+enum class RecurrenceUnit { DAY, WEEK, MONTH, YEAR, WORKDAY }
 
 /** 编辑页预设的重复方式；自定义表示按间隔与单位重复。 */
-enum class RecurrencePreset { NONE, DAILY, WEEKLY, MONTHLY, YEARLY, CUSTOM }
+enum class RecurrencePreset { NONE, DAILY, WEEKLY, WORKDAYS, MONTHLY, YEARLY, CUSTOM }
 
 /**
  * 日程重复规则：[unit] 每 [interval] 次重复，[until] 为最后一次重复的日期（含当天，null 表示一直重复）。
+ * unit 为 WORKDAY 时表示每个工作日（周一至周五），[interval] 固定为 1。
  */
 data class RecurrenceRule(
     val unit: RecurrenceUnit,
@@ -22,28 +23,56 @@ data class RecurrenceRule(
 ) {
     init {
         require(interval >= 1) { "重复间隔必须大于 0" }
+        require(unit != RecurrenceUnit.WORKDAY || interval == 1) { "工作日重复不支持自定义间隔" }
     }
 
-    /** 若规则恰好等于内置预设（间隔 1 且无截止日期），返回对应预设，否则为 CUSTOM。 */
+    /** 若规则恰好等于内置预设（工作日固定间隔 1；其余间隔 1 且无截止日期），返回对应预设，否则为 CUSTOM。 */
     val preset: RecurrencePreset
-        get() = if (until == null) {
-            when {
-                unit == RecurrenceUnit.DAY && interval == 1 -> RecurrencePreset.DAILY
-                unit == RecurrenceUnit.WEEK && interval == 1 -> RecurrencePreset.WEEKLY
-                unit == RecurrenceUnit.MONTH && interval == 1 -> RecurrencePreset.MONTHLY
-                unit == RecurrenceUnit.YEAR && interval == 1 -> RecurrencePreset.YEARLY
-                else -> RecurrencePreset.CUSTOM
-            }
-        } else {
-            RecurrencePreset.CUSTOM
+        get() = when {
+            unit == RecurrenceUnit.WORKDAY && interval == 1 -> RecurrencePreset.WORKDAYS
+            until != null -> RecurrencePreset.CUSTOM
+            unit == RecurrenceUnit.DAY && interval == 1 -> RecurrencePreset.DAILY
+            unit == RecurrenceUnit.WEEK && interval == 1 -> RecurrencePreset.WEEKLY
+            unit == RecurrenceUnit.MONTH && interval == 1 -> RecurrencePreset.MONTHLY
+            unit == RecurrenceUnit.YEAR && interval == 1 -> RecurrencePreset.YEARLY
+            else -> RecurrencePreset.CUSTOM
         }
 
     companion object {
         val DAILY = RecurrenceRule(RecurrenceUnit.DAY, 1)
         val WEEKLY = RecurrenceRule(RecurrenceUnit.WEEK, 1)
+        val WORKDAYS = RecurrenceRule(RecurrenceUnit.WORKDAY, 1)
         val MONTHLY = RecurrenceRule(RecurrenceUnit.MONTH, 1)
         val YEARLY = RecurrenceRule(RecurrenceUnit.YEAR, 1)
     }
+}
+
+/** 按重复规则计算以 [baseDate] 为第 0 次时第 [index] 次发生的日期；工作日重复会跳过周六、周日。 */
+fun recurrenceDateAt(baseDate: LocalDate, rule: RecurrenceRule, index: Int): LocalDate =
+    when (rule.unit) {
+        RecurrenceUnit.DAY -> baseDate.plusDays(index.toLong() * rule.interval)
+        RecurrenceUnit.WEEK -> baseDate.plusWeeks(index.toLong() * rule.interval)
+        RecurrenceUnit.MONTH -> baseDate.plusMonths(index.toLong() * rule.interval)
+        RecurrenceUnit.YEAR -> baseDate.plusYears(index.toLong() * rule.interval)
+        RecurrenceUnit.WORKDAY -> workdayDateAt(baseDate, index)
+    }
+
+/**
+ * 工作日重复：第 0 次固定为 [baseDate] 本身（锚点日即使是周末也保留），
+ * 之后依次取 [baseDate] 之后的工作日（跳过周六、周日）。
+ */
+private fun workdayDateAt(baseDate: LocalDate, index: Int): LocalDate {
+    if (index <= 0) return baseDate
+    val dow = baseDate.dayOfWeek.value
+    // 锚点所在周内、锚点之后剩余的工作日天数（周一 4 天 … 周五 0 天，周末 0 天）
+    val remaining = if (dow < 5) 5 - dow else 0
+    val k = index - 1
+    if (k < remaining) return baseDate.plusDays((k + 1).toLong())
+    val after = k - remaining
+    val weekNum = 1 + after / 5
+    val slot = after % 5
+    val monday = baseDate.minusDays((dow - 1).toLong())
+    return monday.plusWeeks(weekNum.toLong()).plusDays(slot.toLong())
 }
 
 /** 某一次发生（单次日程即唯一一次）。 */
@@ -88,12 +117,7 @@ object RecurrenceExpander {
             1L
         }
 
-        fun dateAt(index: Int): LocalDate = when (rule.unit) {
-            RecurrenceUnit.DAY -> baseDate.plusDays(index.toLong() * rule.interval)
-            RecurrenceUnit.WEEK -> baseDate.plusWeeks(index.toLong() * rule.interval)
-            RecurrenceUnit.MONTH -> baseDate.plusMonths(index.toLong() * rule.interval)
-            RecurrenceUnit.YEAR -> baseDate.plusYears(index.toLong() * rule.interval)
-        }
+        fun dateAt(index: Int): LocalDate = recurrenceDateAt(baseDate, rule, index)
 
         fun startAtOf(index: Int): Long =
             if (event.allDay) {
@@ -160,12 +184,7 @@ object RecurrenceEdits {
         zone: ZoneId = ZoneId.systemDefault(),
     ): LocalDate {
         val baseDate = Instant.ofEpochMilli(startAt).atZone(zone).toLocalDate()
-        return when (rule.unit) {
-            RecurrenceUnit.DAY -> baseDate.plusDays(index.toLong() * rule.interval)
-            RecurrenceUnit.WEEK -> baseDate.plusWeeks(index.toLong() * rule.interval)
-            RecurrenceUnit.MONTH -> baseDate.plusMonths(index.toLong() * rule.interval)
-            RecurrenceUnit.YEAR -> baseDate.plusYears(index.toLong() * rule.interval)
-        }
+        return recurrenceDateAt(baseDate, rule, index)
     }
 
     /** 第 [index] 次发生之前一次发生的日期；index <= 0 时返回 null（没有更早的发生）。 */
