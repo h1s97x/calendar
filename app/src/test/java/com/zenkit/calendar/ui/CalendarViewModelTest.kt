@@ -902,6 +902,24 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `scope save this and future inherits future exclusions only`() {
+        val f = fix()
+        val original = recurringEvent(
+            excluded = setOf(LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 5)),
+        )
+        val (start, end) = f.openOccurrence(original, today, 2)
+        f.vm.updateEditor { it.copy(title = "以后", startAt = start, endAt = end) }
+        f.vm.saveEditor()
+        f.vm.chooseScope(EditScope.THIS_AND_FUTURE)
+
+        val saves = f.eventRepository.saved
+        assertEquals(2, saves.size)
+        // 原系列保留自己的排除日期，新系列只继承晚于所选日期的排除日期
+        assertEquals(original.excludedDates, saves[0].excludedDates)
+        assertEquals(setOf(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 5)), saves[1].excludedDates)
+    }
+
+    @Test
     fun `scope save this and future on first occurrence edits the series in place`() {
         val f = fix()
         val original = recurringEvent()
@@ -1127,5 +1145,80 @@ class CalendarViewModelTest {
         assertEquals(listOf(15), saved.reminders)
         assertEquals(100L, f.reminderScheduler.scheduledEvents.single().id)
         assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `agenda view groups upcoming occurrences within thirty days`() {
+        val f = fix()
+        val todayEvent = CalendarEvent(
+            id = 1L,
+            title = "今天",
+            startAt = millisAt(today, 9),
+            endAt = millisAt(today, 10),
+        )
+        val laterEvent = CalendarEvent(
+            id = 2L,
+            title = "后天",
+            startAt = millisAt(today.plusDays(2), 14),
+            endAt = millisAt(today.plusDays(2), 15),
+        )
+        val multiDay = CalendarEvent(
+            id = 3L,
+            title = "出差",
+            startAt = millisAt(today.plusDays(5), 0),
+            endAt = millisAt(today.plusDays(7), 0),
+            allDay = true,
+        )
+        val beyondRange = CalendarEvent(
+            id = 4L,
+            title = "超出范围",
+            startAt = millisAt(today.plusDays(30), 9),
+            endAt = millisAt(today.plusDays(30), 10),
+        )
+        val past = CalendarEvent(
+            id = 5L,
+            title = "昨天",
+            startAt = millisAt(today.minusDays(1), 9),
+            endAt = millisAt(today.minusDays(1), 10),
+        )
+        f.eventRepository.rangeFlow.value = listOf(todayEvent, laterEvent, multiDay, beyondRange, past)
+
+        f.vm.setViewMode(CalendarViewMode.AGENDA)
+        val state = f.vm.uiState.value
+        assertEquals(CalendarViewMode.AGENDA, state.viewMode)
+        val (start, end) = f.eventRepository.rangeRequests.last()
+        assertEquals(EventTime.dayStartMillis(today, zone), start)
+        assertEquals(EventTime.dayStartMillis(today.plusDays(30), zone), end)
+
+        // 只保留有发生的日期，按日期升序分组
+        assertEquals(
+            listOf(today, today.plusDays(2), today.plusDays(5)),
+            state.agendaDays.map { it.date },
+        )
+        assertEquals(listOf(1L), state.agendaDays[0].occurrences.map { it.event.id })
+        assertTrue(state.agendaDays[0].isToday)
+        assertTrue(state.agendaDays[0].isSelected)
+        assertEquals(listOf(2L), state.agendaDays[1].occurrences.map { it.event.id })
+        assertEquals(listOf(3L), state.agendaDays[2].occurrences.map { it.event.id })
+
+        f.vm.showNext()
+        val next = f.vm.uiState.value
+        assertEquals(today.plusDays(30), next.selectedDate)
+        assertEquals(YearMonth.of(2027, 1), next.visibleMonth)
+        f.vm.showPrevious()
+        assertEquals(today, f.vm.uiState.value.selectedDate)
+
+        f.vm.jumpToDate(LocalDate.of(2027, 2, 1))
+        assertEquals(CalendarViewMode.AGENDA, f.vm.uiState.value.viewMode)
+        assertEquals(LocalDate.of(2027, 2, 1), f.vm.uiState.value.selectedDate)
+    }
+
+    @Test
+    fun `agenda view exposes empty day list when nothing scheduled`() {
+        val f = fix()
+        f.vm.setViewMode(CalendarViewMode.AGENDA)
+        val state = f.vm.uiState.value
+        assertTrue(state.agendaDays.isEmpty())
+        assertTrue(state.selectedDayOccurrences.isEmpty())
     }
 }

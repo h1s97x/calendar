@@ -16,5 +16,6 @@ class ViewModeAfterJumpTest {
         assertEquals(CalendarViewMode.MONTH, viewModeAfterJump(CalendarViewMode.MONTH))
         assertEquals(CalendarViewMode.WEEK, viewModeAfterJump(CalendarViewMode.WEEK))
         assertEquals(CalendarViewMode.DAY, viewModeAfterJump(CalendarViewMode.DAY))
+        assertEquals(CalendarViewMode.AGENDA, viewModeAfterJump(CalendarViewMode.AGENDA))
     }
 }

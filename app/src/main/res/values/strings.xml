@@ -22,6 +22,7 @@
     <string name="view_week">周</string>
     <string name="view_day">日</string>
     <string name="view_year">年</string>
+    <string name="view_agenda">议程</string>
     <string name="year_title">%1$d年</string>
 
     <!-- 月视图 -->
@@ -59,6 +60,11 @@
     <string name="week_no_events_hint">点击右下角「新建」添加日程</string>
     <string name="week_day_empty">暂无日程</string>
 
+    <!-- 议程视图 -->
+    <string name="agenda_subtitle">未来 30 天</string>
+    <string name="agenda_empty">未来 30 天没有日程</string>
+    <string name="agenda_empty_hint">点击右下角「新建」添加日程</string>
+
     <!-- 日程编辑 -->
     <string name="new_event_title">新建日程</string>
     <string name="edit_event_title">编辑日程</string>
@@ -91,13 +97,13 @@
     <string name="copy_target_date_label">目标日期</string>
     <string name="batch_copy_dialog_title">批量复制日程</string>
     <string name="batch_copy_dialog_message">将选中的 %1$d 条日程复制到以下日期（原日程不会修改）</string>
-    <string name="event_repeat_edit_hint">保存或删除重复日程时可选择仅此次、此后所有或全部日程</string>
+    <string name="event_repeat_edit_hint">保存或删除重复日程时可选择仅此次、此次及以后或整个系列</string>
     <string name="scope_dialog_title_save">保存重复日程</string>
     <string name="scope_dialog_title_delete">删除重复日程</string>
     <string name="scope_dialog_message">该日程重复出现，请选择应用范围</string>
     <string name="scope_this_occurrence">仅此次</string>
-    <string name="scope_this_and_future">此后所有</string>
-    <string name="scope_all">全部日程</string>
+    <string name="scope_this_and_future">此次及以后</string>
+    <string name="scope_all">整个系列</string>
 
     <string name="repeat_none">不重复</string>
     <string name="repeat_daily">每天</string>
@@ -224,6 +230,8 @@
     <string name="notification_default_title">日程提醒</string>
     <string name="notification_todo_content">截止日期：%1$s</string>
     <string name="notification_todo_default_title">待办提醒</string>
+    <string name="notification_snooze_action">延后 %1$d 分钟</string>
+    <string name="notification_snoozed_content">已延后 %1$d 分钟 · %2$s</string>
 
     <!-- 无障碍 -->
     <string name="cd_event_dot">有日程</string>
@@ -249,6 +257,15 @@
     <string name="week_start_monday">周一</string>
     <string name="week_start_sunday">周日</string>
     <string name="cd_settings">设置</string>
+    <string name="settings_reminder_title">提醒与通知</string>
+    <string name="settings_reminder_desc">日程与待办到点通过系统通知提醒；开启精确闹钟后提醒会在设定时间准时触发，否则系统可能延后。</string>
+    <string name="settings_notification_status_on">通知权限：已开启</string>
+    <string name="settings_notification_status_off">通知权限：未开启</string>
+    <string name="settings_exact_alarm_status_on">精确闹钟：已开启</string>
+    <string name="settings_exact_alarm_status_off">精确闹钟：未开启（提醒可能延后）</string>
+    <string name="settings_grant_notification">允许通知</string>
+    <string name="settings_open_notification_settings">通知设置</string>
+    <string name="settings_grant_exact_alarm">允许精确闹钟</string>
     <string name="settings_holiday_title">节假日数据</string>
     <string name="settings_holiday_desc">导入 holiday-cn 格式的年度 JSON 文件，覆盖对应年份的内置数据。</string>
     <string name="settings_import_holiday">导入节假日数据</string>

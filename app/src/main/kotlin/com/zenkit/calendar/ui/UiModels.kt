@@ -22,7 +22,10 @@ import java.time.YearMonth
 
 enum class BottomTab { CALENDAR, TODO }
 
-enum class CalendarViewMode { MONTH, WEEK, DAY, YEAR }
+enum class CalendarViewMode { MONTH, WEEK, DAY, YEAR, AGENDA }
+
+/** 议程视图一次展示从所选日期开始的天数。 */
+internal const val AGENDA_DAYS = 30
 
 /**
  * 跳转到指定日期后应进入的视图：年视图没有“选中日”上下文，直接落到该日的日视图
@@ -227,6 +230,7 @@ data class CalendarUiState(
     val timelineHours: List<DayTimelineHour>,
     val weekDays: List<WeekDayUi>,
     val weekAgenda: List<WeekAgendaDay>,
+    val agendaDays: List<WeekAgendaDay> = emptyList(),
     val datesWithEvents: Set<LocalDate>,
     val weekStart: LocalDate,
     val weekStartDay: WeekStart,

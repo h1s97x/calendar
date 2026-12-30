@@ -172,6 +172,21 @@ class RecurrenceEditsTest {
     }
 
     @Test
+    fun `future excluded dates keep only dates after the split point`() {
+        val excluded = setOf(
+            LocalDate.of(2026, 12, 29),
+            LocalDate.of(2026, 12, 30),
+            LocalDate.of(2027, 1, 2),
+            LocalDate.of(2027, 1, 5),
+        )
+        assertEquals(
+            setOf(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 5)),
+            RecurrenceEdits.futureExcludedDates(excluded, LocalDate.of(2026, 12, 30)),
+        )
+        assertTrue(RecurrenceEdits.futureExcludedDates(emptySet(), LocalDate.of(2026, 12, 30)).isEmpty())
+    }
+
+    @Test
     fun `ics round trip keeps excluded dates`() {
         val event = dailyEvent(excluded = setOf(LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 31)))
         val ics = IcsCodec.export(listOf(event), zone, nowMillis = millisAt(base, 12))

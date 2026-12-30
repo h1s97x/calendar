@@ -183,6 +183,13 @@ object RecurrenceEdits {
     fun isRecurring(event: CalendarEvent): Boolean = event.recurrence != null
 
     /**
+     * 「此次及以后」拆出新系列时，原系列中晚于所选日期的排除日期应随新系列继承，
+     * 避免此前单独删除 / 修改过的未来实例在新系列里重新出现。
+     */
+    fun futureExcludedDates(excludedDates: Set<LocalDate>, after: LocalDate): Set<LocalDate> =
+        excludedDates.filterTo(LinkedHashSet()) { it.isAfter(after) }
+
+    /**
      * 「全部日程」范围保存：以原系列为基准，只把本次编辑的起止时间变化应用到系列基准时间上，
      * 保留原系列的起始日期与排除日期，避免把系列锚点改成所选发生日期而丢掉更早的发生。
      * [occurrenceStartAt] 为进入编辑时该次发生的原始开始时间。

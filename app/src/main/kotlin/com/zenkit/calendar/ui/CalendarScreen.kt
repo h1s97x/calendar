@@ -86,6 +86,7 @@ private class ViewSnapshots {
     var lastWeekStart: LocalDate? = null
     var lastWeekDays: List<WeekDayUi> = emptyList()
     var lastWeekAgenda: List<WeekAgendaDay> = emptyList()
+    var lastAgendaDays: List<WeekAgendaDay> = emptyList()
 }
 
 @Composable
@@ -136,8 +137,12 @@ fun CalendarScreen(
     if (state.yearMonths.isNotEmpty()) {
         holder.yearCache[state.visibleMonth.year] = YearSnapshot(state.yearMonths, state.labels, state.datesWithEvents)
     }
+    if (state.viewMode == CalendarViewMode.AGENDA) {
+        holder.lastAgendaDays = state.agendaDays
+    }
     val weekDaysNow = if (state.weekDays.isNotEmpty()) state.weekDays else holder.lastWeekDays
     val weekAgendaNow = if (state.weekDays.isNotEmpty()) state.weekAgenda else holder.lastWeekAgenda
+    val agendaDaysNow = if (state.viewMode == CalendarViewMode.AGENDA) state.agendaDays else holder.lastAgendaDays
 
     var selectedOccurrences by remember { mutableStateOf<Map<String, EventOccurrence>>(emptyMap()) }
     var copyTargetDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -164,6 +169,7 @@ fun CalendarScreen(
         CalendarViewMode.WEEK -> weekAgendaNow.flatMap { it.occurrences }
         CalendarViewMode.DAY -> state.allDayOccurrences + state.timelineHours.flatMap { it.occurrences }
         CalendarViewMode.YEAR -> emptyList()
+        CalendarViewMode.AGENDA -> agendaDaysNow.flatMap { it.occurrences }
     }
 
     CompositionLocalProvider(LocalEventSelection provides selectionState) {
@@ -246,6 +252,12 @@ fun CalendarScreen(
                             responsive = responsive,
                             onSelectMonth = onSelectMonth,
                             onJumpToDate = onJumpToDate,
+                        )
+
+                        CalendarViewMode.AGENDA -> AgendaContent(
+                            agenda = agendaDaysNow,
+                            onSelectDate = onSelectDate,
+                            onEditEvent = onEditEvent,
                         )
                     }
                 }
@@ -596,6 +608,43 @@ private fun WeekContent(
 }
 
 @Composable
+private fun AgendaContent(
+    agenda: List<WeekAgendaDay>,
+    onSelectDate: (LocalDate) -> Unit,
+    onEditEvent: (EventOccurrence) -> Unit,
+) {
+    val hasEvents = agenda.any { it.occurrences.isNotEmpty() }
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (!hasEvents) {
+            EmptyState(
+                icon = CalendarIcons.Clock,
+                title = stringResource(R.string.agenda_empty),
+                hint = stringResource(R.string.agenda_empty_hint),
+                compact = true,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 720.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+            ) {
+                item(key = "agenda-days") {
+                    WeekAgendaSection(
+                        days = agenda,
+                        onSelectDate = onSelectDate,
+                        onEditEvent = onEditEvent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DayContent(
     state: CalendarUiState,
     weekDays: List<WeekDayUi>,
@@ -828,6 +877,7 @@ private fun ViewSwitcherRow(
                 CalendarViewMode.WEEK -> R.string.view_week
                 CalendarViewMode.DAY -> R.string.view_day
                 CalendarViewMode.YEAR -> R.string.view_year
+                CalendarViewMode.AGENDA -> R.string.view_agenda
             },
         )
     }
@@ -893,6 +943,13 @@ private fun NavRow(
             )
             // 日视图导航栏已显示日期，农历详情并入副标题，避免下方再重复一遍日期。
             subtitle = state.lunarDetailText.ifBlank { null }
+        }
+        CalendarViewMode.AGENDA -> {
+            title = EventText.formatDateRange(
+                state.selectedDate,
+                state.selectedDate.plusDays(AGENDA_DAYS - 1L),
+            )
+            subtitle = stringResource(R.string.agenda_subtitle)
         }
     }
     Row(

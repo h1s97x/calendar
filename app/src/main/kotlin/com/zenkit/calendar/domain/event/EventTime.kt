@@ -150,14 +150,16 @@ object EventText {
         }
     }
 
-    /** 周范围标题：周一 ~ 周日，跨年时带上年份。 */
-    fun formatWeekRange(weekStart: LocalDate): String {
-        val weekEnd = weekStart.plusDays(6)
-        return if (weekStart.year == weekEnd.year) {
-            "${weekStart.monthValue}月${weekStart.dayOfMonth}日 - ${weekEnd.monthValue}月${weekEnd.dayOfMonth}日"
+    /** 日期区间文案：同年省略年份，跨年两侧都带年份（含首尾两天）。 */
+    fun formatDateRange(start: LocalDate, end: LocalDate): String =
+        if (start.year == end.year) {
+            "${start.monthValue}月${start.dayOfMonth}日 - ${end.monthValue}月${end.dayOfMonth}日"
         } else {
-            "${weekStart.year}年${weekStart.monthValue}月${weekStart.dayOfMonth}日 - " +
-                "${weekEnd.year}年${weekEnd.monthValue}月${weekEnd.dayOfMonth}日"
+            "${start.year}年${start.monthValue}月${start.dayOfMonth}日 - " +
+                "${end.year}年${end.monthValue}月${end.dayOfMonth}日"
         }
-    }
+
+    /** 周范围标题：周一 ~ 周日，跨年时带上年份。 */
+    fun formatWeekRange(weekStart: LocalDate): String =
+        formatDateRange(weekStart, weekStart.plusDays(6))
 }

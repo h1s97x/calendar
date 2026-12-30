@@ -105,6 +105,7 @@ private data class CalendarState(
     val timelineHours: List<DayTimelineHour>,
     val weekDays: List<WeekDayUi>,
     val weekAgenda: List<WeekAgendaDay>,
+    val agendaDays: List<WeekAgendaDay>,
     val datesWithEvents: Set<LocalDate>,
     val weekStart: LocalDate,
     val weekStartDay: WeekStart,
@@ -178,6 +179,7 @@ class CalendarViewModel(
                 val year = month.year
                 MonthGrid.gridStart(YearMonth.of(year, 1), weekStart) to MonthGrid.gridEndExclusive(YearMonth.of(year, 12), weekStart)
             }
+            CalendarViewMode.AGENDA -> selected to selected.plusDays(AGENDA_DAYS.toLong())
         }
         return VisibleRange(
             start = EventTime.dayStartMillis(startDate, zone),
@@ -292,6 +294,7 @@ class CalendarViewModel(
             timelineHours = cal.timelineHours,
             weekDays = cal.weekDays,
             weekAgenda = cal.weekAgenda,
+            agendaDays = cal.agendaDays,
             datesWithEvents = cal.datesWithEvents,
             weekStart = cal.weekStart,
             weekStartDay = cal.weekStartDay,
@@ -361,6 +364,11 @@ class CalendarViewModel(
             }
             CalendarViewMode.YEAR -> {
                 visibleMonth.value = visibleMonth.value.plusYears(delta)
+            }
+            CalendarViewMode.AGENDA -> {
+                val target = selectedDate.value.plusDays(delta * AGENDA_DAYS)
+                selectedDate.value = target
+                visibleMonth.value = YearMonth.from(target)
             }
         }
     }
@@ -616,7 +624,10 @@ class CalendarViewModel(
                     val truncated = original.copy(recurrence = rule.copy(until = prev))
                     eventRepository.save(truncated)
                     reminderScheduler.schedule(truncated)
-                    val next = draft.copy(id = 0L, excludedDates = emptySet())
+                    val next = draft.copy(
+                        id = 0L,
+                        excludedDates = RecurrenceEdits.futureExcludedDates(original.excludedDates, occurrenceDate),
+                    )
                     val newId = eventRepository.save(next)
                     reminderScheduler.schedule(next.copy(id = newId))
                 }
@@ -816,11 +827,17 @@ class CalendarViewModel(
         val weekStart = WeekGrid.startOf(selected, weekStartDay)
         val weekDates = List(WeekGrid.DAYS) { weekStart.plusDays(it.toLong()) }
         val yearMonths = if (mode == CalendarViewMode.YEAR) YearGrid.build(month.year, today, weekStartDay) else emptyList()
+        val agendaDates = if (mode == CalendarViewMode.AGENDA) {
+            List(AGENDA_DAYS) { selected.plusDays(it.toLong()) }
+        } else {
+            emptyList()
+        }
 
         val labelDates: Set<LocalDate> = when (mode) {
             CalendarViewMode.MONTH -> grid.map { it.date }.toSet()
             CalendarViewMode.WEEK, CalendarViewMode.DAY -> weekDates.toSet()
             CalendarViewMode.YEAR -> yearMonths.flatMap { ym -> ym.cells.map { it.date } }.toSet()
+            CalendarViewMode.AGENDA -> agendaDates.toSet()
         }
         val labels = labelDates.associateWith { labelOf(it) }
 
@@ -876,6 +893,25 @@ class CalendarViewModel(
             emptyList()
         }
 
+        val agendaDays = if (mode == CalendarViewMode.AGENDA) {
+            val byDate = occurrences.groupBy { occurrence ->
+                val startDate = EventTime.toLocalDate(occurrence.startAt, zone)
+                if (startDate.isBefore(selected)) selected else startDate
+            }
+            agendaDates.mapNotNull { date ->
+                val dayOccurrences = byDate[date]?.sortedWith(occurrenceOrder) ?: return@mapNotNull null
+                WeekAgendaDay(
+                    date = date,
+                    isToday = date == today,
+                    isSelected = date == selected,
+                    label = labels[date] ?: labelOf(date),
+                    occurrences = dayOccurrences,
+                )
+            }
+        } else {
+            emptyList()
+        }
+
         val subtitleDate = if (mode == CalendarViewMode.YEAR) month.atDay(1) else selected
         return CalendarState(
             viewMode = mode,
@@ -893,6 +929,7 @@ class CalendarViewModel(
             timelineHours = timelineHours,
             weekDays = weekDays,
             weekAgenda = weekAgenda,
+            agendaDays = agendaDays,
             datesWithEvents = datesWithEvents,
             weekStart = weekStart,
             weekStartDay = weekStartDay,
@@ -924,6 +961,7 @@ class CalendarViewModel(
             timelineHours = cal.timelineHours,
             weekDays = cal.weekDays,
             weekAgenda = cal.weekAgenda,
+            agendaDays = cal.agendaDays,
             datesWithEvents = cal.datesWithEvents,
             weekStart = cal.weekStart,
             weekStartDay = cal.weekStartDay,

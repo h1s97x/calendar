@@ -248,6 +248,14 @@ class EventTimeTest {
         )
         assertEquals("3月30日 - 4月5日", EventText.formatWeekRange(LocalDate.of(2026, 3, 30)))
         assertEquals(
+            "1月1日 - 1月3日",
+            EventText.formatDateRange(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 3)),
+        )
+        assertEquals(
+            "2026年12月30日 - 2027年1月28日",
+            EventText.formatDateRange(LocalDate.of(2026, 12, 30), LocalDate.of(2027, 1, 28)),
+        )
+        assertEquals(
             "全天",
             EventText.formatAllDayRange(
                 millisAt(2026, 12, 28, 0, 0),
