@@ -112,6 +112,10 @@
     <string name="conflict_dialog_more">另有 %1$d 条日程时间重叠</string>
     <string name="conflict_dialog_confirm">仍要保存</string>
     <string name="conflict_dialog_back">返回修改</string>
+    <string name="quick_add_hint">识别为：%1$s</string>
+    <string name="quick_add_apply">应用</string>
+    <string name="quick_add_all_day">%1$s · 全天</string>
+    <string name="quick_add_range">%1$s %2$s–%3$s</string>
 
     <string name="repeat_none">不重复</string>
     <string name="repeat_daily">每天</string>

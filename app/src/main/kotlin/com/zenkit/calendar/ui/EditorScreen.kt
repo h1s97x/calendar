@@ -60,10 +60,13 @@ import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventText
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.EventValidator
+import com.zenkit.calendar.domain.event.QuickAddParser
+import com.zenkit.calendar.domain.event.QuickAddSuggestion
 import com.zenkit.calendar.domain.event.RecurrencePreset
 import com.zenkit.calendar.domain.event.RecurrenceUnit
 import com.zenkit.calendar.domain.event.ReminderCustom
 import com.zenkit.calendar.domain.event.ReminderPresets
+import com.zenkit.calendar.domain.event.toEventTimeRange
 import com.zenkit.calendar.domain.todo.TodoPriority
 import com.zenkit.calendar.domain.todo.TodoReminders
 import com.zenkit.calendar.domain.todo.TodoRepeatRules
@@ -633,6 +636,27 @@ private fun EventFields(
     if (state.errors.contains(EditorFieldError.TITLE_BLANK)) {
         ErrorText(stringResource(R.string.error_title_blank))
     }
+    if (!state.isEditing) {
+        val quickAdd = remember(state.title, today) { QuickAddParser.parse(state.title, today) }
+        if (quickAdd != null) {
+            QuickAddHint(
+                suggestion = quickAdd,
+                today = today,
+                zone = zone,
+                onApply = {
+                    onUpdate { current ->
+                        val range = quickAdd.toEventTimeRange(
+                            currentStartAt = current.startAt,
+                            currentEndAt = current.endAt,
+                            currentAllDay = current.allDay,
+                            zone = zone,
+                        )
+                        current.copy(startAt = range.startAt, endAt = range.endAt, allDay = range.allDay)
+                    }
+                },
+            )
+        }
+    }
 
     // 时间与全天
     FieldCard {
@@ -1097,6 +1121,18 @@ private fun TodoFields(
     if (state.errors.contains(EditorFieldError.TITLE_BLANK)) {
         ErrorText(stringResource(R.string.error_title_blank_todo))
     }
+    if (!state.isEditing) {
+        val quickAdd = remember(state.title, today) { QuickAddParser.parse(state.title, today) }
+        if (quickAdd != null) {
+            QuickAddHint(
+                suggestion = quickAdd,
+                today = today,
+                zone = zone,
+                dateOnly = true,
+                onApply = { onUpdate { it.copy(dueDate = quickAdd.date) } },
+            )
+        }
+    }
 
     // 截止日期
     FieldCard {
@@ -1456,3 +1492,44 @@ private fun repeatUnitLabel(unit: RecurrenceUnit): String = stringResource(
         RecurrenceUnit.WORKDAY -> R.string.repeat_workdays
     },
 )
+
+@Composable
+private fun QuickAddHint(
+    suggestion: QuickAddSuggestion,
+    today: LocalDate,
+    zone: ZoneId,
+    onApply: () -> Unit,
+    dateOnly: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val dateText = EventText.formatDate(suggestion.date, today.year)
+    val label = when {
+        dateOnly -> dateText
+        suggestion.allDay -> stringResource(R.string.quick_add_all_day, dateText)
+        suggestion.startTime != null -> {
+            val startAt = EventTime.millisAt(suggestion.date, suggestion.startTime, zone)
+            val endAt = startAt + (suggestion.durationMinutes ?: 60).coerceAtLeast(1) * 60_000L
+            stringResource(
+                R.string.quick_add_range,
+                dateText,
+                EventText.formatTime(startAt, zone),
+                EventText.formatTime(endAt, zone),
+            )
+        }
+        else -> dateText
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.quick_add_hint, label),
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        ChipButton(text = stringResource(R.string.quick_add_apply), onClick = onApply)
+    }
+}
