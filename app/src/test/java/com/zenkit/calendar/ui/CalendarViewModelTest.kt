@@ -710,6 +710,143 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `saveEditor with overlapping event asks for conflict confirmation then saves on confirm`() {
+        val f = fix()
+        val existing = CalendarEvent(
+            id = 7L,
+            title = "旧会议",
+            startAt = millisAt(today, 9),
+            endAt = millisAt(today, 10),
+        )
+        f.eventRepository.allEvents = listOf(existing)
+        f.vm.newEvent()
+        f.vm.updateEditor {
+            it.copy(
+                title = "新会议",
+                startAt = millisAt(today, 9, 30),
+                endAt = millisAt(today, 10, 30),
+            )
+        }
+        f.vm.saveEditor()
+
+        val pending = f.vm.uiState.value.editor
+        assertNotNull(pending)
+        assertEquals(1, pending.pendingConflicts.size)
+        assertEquals("旧会议", pending.pendingConflicts.single().event.title)
+        assertTrue(f.eventRepository.saved.isEmpty())
+        assertTrue(f.reminderScheduler.scheduledEvents.isEmpty())
+        assertEquals(0, f.widgetsRefreshCount)
+
+        f.vm.confirmSaveConflict()
+        val saved = f.eventRepository.saved.single()
+        assertEquals("新会议", saved.title)
+        assertEquals(1, f.reminderScheduler.scheduledEvents.size)
+        assertNull(f.vm.uiState.value.editor)
+        assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `cancel save conflict keeps edit open and allowing save after moving time`() {
+        val f = fix()
+        val existing = CalendarEvent(
+            id = 7L,
+            title = "旧会议",
+            startAt = millisAt(today, 9),
+            endAt = millisAt(today, 10),
+        )
+        f.eventRepository.allEvents = listOf(existing)
+        f.vm.newEvent()
+        f.vm.updateEditor {
+            it.copy(
+                title = "新会议",
+                startAt = millisAt(today, 9),
+                endAt = millisAt(today, 10, 30),
+            )
+        }
+        f.vm.saveEditor()
+        assertEquals(1, f.vm.uiState.value.editor?.pendingConflicts?.size)
+
+        f.vm.cancelSaveConflict()
+        val editor = f.vm.uiState.value.editor
+        assertNotNull(editor)
+        assertTrue(editor.pendingConflicts.isEmpty())
+        assertEquals("新会议", editor.title)
+        assertEquals(millisAt(today, 9), editor.startAt)
+        assertTrue(f.eventRepository.saved.isEmpty())
+
+        // 改到不重叠的时间后保存不再弹出冲突
+        f.vm.updateEditor { it.copy(startAt = millisAt(today, 10), endAt = millisAt(today, 11)) }
+        f.vm.saveEditor()
+        assertNull(f.vm.uiState.value.editor)
+        assertEquals(1, f.eventRepository.saved.size)
+    }
+
+    @Test
+    fun `editing an event does not conflict with itself but with other overlapping events`() {
+        val f = fix()
+        val existing = CalendarEvent(
+            id = 7L,
+            title = "旧会议",
+            startAt = millisAt(today, 9),
+            endAt = millisAt(today, 10),
+        )
+        val other = CalendarEvent(
+            id = 8L,
+            title = "另一场",
+            startAt = millisAt(today, 9, 45),
+            endAt = millisAt(today, 10, 15),
+        )
+        f.eventRepository.allEvents = listOf(existing, other)
+        f.vm.editEvent(existing)
+        f.vm.updateEditor { it.copy(title = "旧会议（改）") }
+        f.vm.saveEditor()
+
+        val pending = f.vm.uiState.value.editor
+        assertNotNull(pending)
+        assertEquals(listOf("另一场"), pending.pendingConflicts.map { it.event.title })
+        assertTrue(f.eventRepository.saved.isEmpty())
+
+        // 只留自己时编辑自身不算冲突
+        f.vm.cancelSaveConflict()
+        f.eventRepository.allEvents = listOf(existing)
+        f.vm.saveEditor()
+        assertNull(f.vm.uiState.value.editor)
+        assertEquals(1, f.eventRepository.saved.size)
+    }
+
+    @Test
+    fun `recurring occurrence save after conflict confirmation still asks for scope`() {
+        val f = fix()
+        val original = recurringEvent()
+        f.openOccurrence(original, LocalDate.of(2026, 12, 29), 1)
+        val conflict = CalendarEvent(
+            id = 9L,
+            title = "被占用",
+            startAt = millisAt(LocalDate.of(2026, 12, 29), 9, 30),
+            endAt = millisAt(LocalDate.of(2026, 12, 29), 11),
+        )
+        f.eventRepository.allEvents = listOf(original, conflict)
+        f.vm.updateEditor { it.copy(title = "改") }
+        f.vm.saveEditor()
+
+        assertEquals(
+            listOf("被占用"),
+            f.vm.uiState.value.editor?.pendingConflicts?.map { it.event.title },
+        )
+        assertNull(f.vm.uiState.value.editor?.pendingScope)
+        assertTrue(f.eventRepository.saved.isEmpty())
+
+        f.vm.confirmSaveConflict()
+        assertTrue(f.vm.uiState.value.editor?.pendingConflicts?.isEmpty() == true)
+        assertEquals(ScopeAction.SAVE, f.vm.uiState.value.editor?.pendingScope)
+        assertTrue(f.eventRepository.saved.isEmpty())
+
+        f.vm.chooseScope(EditScope.ALL)
+        assertEquals(1, f.eventRepository.saved.size)
+        assertNull(f.vm.uiState.value.editor)
+    }
+
+    @Test
     fun `copyEditorEventTo preserves timing reminders and metadata but drops recurrence`() {
         val f = fix()
         val original = recurringEvent().copy(

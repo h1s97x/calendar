@@ -330,6 +330,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                         viewModel.saveEditor()
                                     },
+                                    onConfirmSaveConflict = viewModel::confirmSaveConflict,
+                                    onCancelSaveConflict = viewModel::cancelSaveConflict,
                                     onCopyEvent = { targetDate ->
                                         if (editor.isEvent && editor.reminders.isNotEmpty()) {
                                             requestNotificationPermission()

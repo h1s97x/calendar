@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
@@ -80,6 +81,8 @@ fun EditorScreen(
     onClose: () -> Unit,
     onUpdate: ((EditorState) -> EditorState) -> Unit,
     onSave: () -> Unit,
+    onConfirmSaveConflict: () -> Unit,
+    onCancelSaveConflict: () -> Unit,
     onCopyEvent: (LocalDate) -> Unit,
     onSwitchKind: (EditorKind) -> Unit,
     onRequestDelete: () -> Unit,
@@ -284,6 +287,88 @@ fun EditorScreen(
                 }
             }
         }
+    }
+
+    val pendingConflicts = state.pendingConflicts
+    if (pendingConflicts.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = onCancelSaveConflict,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = scheme.surface,
+            tonalElevation = 0.dp,
+            title = {
+                Text(
+                    text = stringResource(R.string.conflict_dialog_title),
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.conflict_dialog_message),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    pendingConflicts.take(3).forEach { occurrence ->
+                        val event = occurrence.event
+                        val dateText = EventText.formatDate(
+                            EventTime.toLocalDate(occurrence.startAt, zone),
+                            today.year,
+                        )
+                        val timeText = if (event.allDay) {
+                            stringResource(R.string.conflict_dialog_all_day, dateText)
+                        } else {
+                            stringResource(
+                                R.string.conflict_dialog_timed,
+                                dateText,
+                                EventText.formatTime(occurrence.startAt, zone),
+                                EventText.formatTime(occurrence.endAt, zone),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.conflict_dialog_item, event.title, timeText),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (pendingConflicts.size > 3) {
+                        Text(
+                            text = stringResource(R.string.conflict_dialog_more, pendingConflicts.size - 3),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmSaveConflict) {
+                    Text(
+                        text = stringResource(R.string.conflict_dialog_confirm),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.primary,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelSaveConflict) {
+                    Text(
+                        text = stringResource(R.string.conflict_dialog_back),
+                        fontSize = 15.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
     }
 
     if (state.showDeleteConfirm) {

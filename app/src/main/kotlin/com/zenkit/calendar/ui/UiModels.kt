@@ -75,6 +75,8 @@ data class EditorState(
     val errors: Set<EditorFieldError> = emptySet(),
     val showDeleteConfirm: Boolean = false,
     val pendingScope: ScopeAction? = null,
+    /** 保存前检出与之时间重叠的已有日程；非空时编辑页展示冲突确认弹窗。 */
+    val pendingConflicts: List<EventOccurrence> = emptyList(),
 ) {
     val isEditing: Boolean get() = id != null
     val isEvent: Boolean get() = kind == EditorKind.EVENT

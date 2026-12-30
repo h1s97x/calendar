@@ -16,6 +16,7 @@ import com.zenkit.calendar.domain.calendar.YearGrid
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventCategory
+import com.zenkit.calendar.domain.event.EventConflict
 import com.zenkit.calendar.domain.event.EventCopier
 import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventRepository
@@ -545,6 +546,35 @@ class CalendarViewModel(
             editor.value = current.copy(errors = errors)
             return
         }
+        if (!current.isEvent) {
+            viewModelScope.launch { commitSave(current) }
+            return
+        }
+        viewModelScope.launch {
+            val conflicts = EventConflict.findConflicts(current.toEvent(), eventRepository.all(), zone)
+            if (conflicts.isNotEmpty()) {
+                editor.update { it?.copy(pendingConflicts = conflicts) }
+            } else {
+                proceedEventSave(editor.value ?: current)
+            }
+        }
+    }
+
+    /** 冲突确认弹窗中选择「仍要保存」：清掉冲突提示，直接进入保存或重复范围选择。 */
+    fun confirmSaveConflict() {
+        val current = editor.value ?: return
+        if (current.pendingConflicts.isEmpty()) return
+        val cleared = current.copy(pendingConflicts = emptyList())
+        editor.value = cleared
+        proceedEventSave(cleared)
+    }
+
+    /** 冲突确认弹窗中选择「返回修改」：保留编辑内容并关闭弹窗。 */
+    fun cancelSaveConflict() {
+        editor.update { it?.copy(pendingConflicts = emptyList()) }
+    }
+
+    private fun proceedEventSave(current: EditorState) {
         if (current.isRecurringOccurrence) {
             editor.value = current.copy(pendingScope = ScopeAction.SAVE)
             return
