@@ -169,13 +169,24 @@ class MainActivity : ComponentActivity() {
                             readTextFile(context.contentResolver, uri, MAX_ICS_BYTES)
                         }.onSuccess { text ->
                             viewModel.importIcs(text) { summary ->
-                                val message = if (summary.total == 0) {
-                                    context.getString(R.string.settings_ics_empty)
-                                } else {
-                                    context.getString(
+                                val message = when {
+                                    summary.total == 0 && summary.todoTotal == 0 ->
+                                        context.getString(R.string.settings_ics_empty)
+                                    summary.todoTotal == 0 -> context.getString(
                                         R.string.settings_ics_imported,
                                         summary.imported,
                                         summary.duplicates,
+                                    )
+                                    summary.total == 0 -> context.getString(
+                                        R.string.settings_ics_imported_todos,
+                                        summary.todoImported,
+                                        summary.todoDuplicates,
+                                    )
+                                    else -> context.getString(
+                                        R.string.settings_ics_imported_both,
+                                        summary.imported,
+                                        summary.todoImported,
+                                        summary.duplicates + summary.todoDuplicates,
                                     )
                                 }
                                 viewModel.postSettingsMessage(message)

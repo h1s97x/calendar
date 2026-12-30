@@ -31,6 +31,7 @@ import com.zenkit.calendar.domain.ics.IcsCodec
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
+import com.zenkit.calendar.domain.todo.TodoPriority
 import com.zenkit.calendar.domain.todo.TodoRepeatRules
 import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.domain.todo.TodoSort
@@ -59,11 +60,14 @@ import java.time.ZoneId
  * 放在顶层而不是类成员：`uiState` 的 initializer 会在构造期调用 `buildCalendarState`，
  * 若它是后置的成员属性，那时尚未初始化（为 null），会在启动时触发 NPE。
  */
-/** ICS 导入结果：总解析条数、实际导入条数与被跳过的重复条数。 */
+/** ICS 导入结果：日程与待办各自的总解析条数、实际导入条数与被跳过的重复条数。 */
 data class IcsImportSummary(
     val total: Int,
     val imported: Int,
     val duplicates: Int,
+    val todoTotal: Int = 0,
+    val todoImported: Int = 0,
+    val todoDuplicates: Int = 0,
 )
 
 private data class IcsEventKey(
@@ -81,6 +85,19 @@ private data class IcsEventKey(
 
 private fun CalendarEvent.icsKey(): IcsEventKey =
     IcsEventKey(title, startAt, endAt, allDay, note, location, category, reminders.sorted(), recurrence, excludedDates)
+
+private data class IcsTodoKey(
+    val title: String,
+    val note: String,
+    val dueDate: LocalDate?,
+    val priority: TodoPriority,
+    val done: Boolean,
+    val reminderMinutes: Int?,
+    val repeat: RecurrenceRule?,
+)
+
+private fun Todo.icsKey(): IcsTodoKey =
+    IcsTodoKey(title, note, dueDate, priority, done, reminderMinutes, repeat)
 
 private val occurrenceOrder: Comparator<EventOccurrence> = compareBy(
     { it.startAt },
@@ -795,26 +812,27 @@ class CalendarViewModel(
         settingsMessage.value = message
     }
 
-    /** 导出全部日程为 ICS 文本。 */
+    /** 导出全部日程与待办为 ICS 文本。 */
     fun exportIcs(onReady: (String) -> Unit) {
         viewModelScope.launch {
             val events = eventRepository.all()
-            onReady(IcsCodec.export(events, zone, System.currentTimeMillis()))
+            val todos = todoRepository.all()
+            onReady(IcsCodec.export(events, zone, System.currentTimeMillis(), todos))
         }
     }
 
-    /** 导入 ICS 文本，跳过与现有日程完全相同的重复项。 */
+    /** 导入 ICS 文本中的日程与待办，跳过与现有数据完全相同的重复项。 */
     fun importIcs(text: String, onFinished: (IcsImportSummary) -> Unit) {
         viewModelScope.launch {
-            val parsed = IcsCodec.import(text, zone)
-            if (parsed.isEmpty()) {
+            val parsed = IcsCodec.parse(text, zone)
+            if (parsed.events.isEmpty() && parsed.todos.isEmpty()) {
                 onFinished(IcsImportSummary(total = 0, imported = 0, duplicates = 0))
                 return@launch
             }
             val existingKeys = eventRepository.all().map { it.icsKey() }.toMutableSet()
             var imported = 0
             var duplicates = 0
-            for (event in parsed) {
+            for (event in parsed.events) {
                 if (!existingKeys.add(event.icsKey())) {
                     duplicates++
                     continue
@@ -823,8 +841,29 @@ class CalendarViewModel(
                 reminderScheduler.schedule(event.copy(id = savedId))
                 imported++
             }
+            val existingTodoKeys = todoRepository.all().map { it.icsKey() }.toMutableSet()
+            var todoImported = 0
+            var todoDuplicates = 0
+            for (todo in parsed.todos) {
+                if (!existingTodoKeys.add(todo.icsKey())) {
+                    todoDuplicates++
+                    continue
+                }
+                val savedId = todoRepository.save(todo)
+                reminderScheduler.scheduleTodo(todo.copy(id = savedId))
+                todoImported++
+            }
             if (imported > 0) onWidgetsRefresh()
-            onFinished(IcsImportSummary(total = parsed.size, imported = imported, duplicates = duplicates))
+            onFinished(
+                IcsImportSummary(
+                    total = parsed.events.size,
+                    imported = imported,
+                    duplicates = duplicates,
+                    todoTotal = parsed.todos.size,
+                    todoImported = todoImported,
+                    todoDuplicates = todoDuplicates,
+                ),
+            )
         }
     }
 

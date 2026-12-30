@@ -22,6 +22,7 @@ import com.zenkit.calendar.domain.lunar.LunarInfo
 import com.zenkit.calendar.domain.lunar.LunarProvider
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
+import com.zenkit.calendar.domain.todo.TodoPriority
 import com.zenkit.calendar.domain.todo.TodoRepository
 import com.zenkit.calendar.domain.todo.TodoSort
 import com.zenkit.calendar.reminder.ReminderScheduler
@@ -1193,6 +1194,56 @@ class CalendarViewModelTest {
         assertEquals(listOf(15), saved.reminders)
         assertEquals(100L, f.reminderScheduler.scheduledEvents.single().id)
         assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `exportIcs includes todos and importIcs deduplicates todos`() {
+        val existingTodo = Todo(
+            id = 11L,
+            title = "交水费",
+            note = "线上",
+            dueDate = today.plusDays(2),
+            priority = TodoPriority.HIGH,
+            reminderMinutes = 1440,
+            repeat = RecurrenceRule.DAILY,
+        )
+        val freshTodo = Todo(
+            title = "取快递",
+            dueDate = today,
+            priority = TodoPriority.LOW,
+            done = true,
+            doneAt = 1_700_000_000_000L,
+            reminderMinutes = 0,
+        )
+        val f = fix(initialTodos = listOf(existingTodo))
+
+        var exported: String? = null
+        f.vm.exportIcs { exported = it }
+        assertNotNull(exported)
+        assertTrue(exported!!.contains("BEGIN:VTODO"))
+        assertTrue(exported!!.contains("SUMMARY:交水费"))
+
+        val ics = IcsCodec.export(emptyList(), zone, 1_700_000_000_000L, listOf(existingTodo, freshTodo))
+        var summary: IcsImportSummary? = null
+        f.vm.importIcs(ics) { summary = it }
+        assertEquals(
+            IcsImportSummary(
+                total = 0,
+                imported = 0,
+                duplicates = 0,
+                todoTotal = 2,
+                todoImported = 1,
+                todoDuplicates = 1,
+            ),
+            summary,
+        )
+        val saved = f.todoRepository.saved.single()
+        assertEquals("取快递", saved.title)
+        assertEquals(TodoPriority.LOW, saved.priority)
+        assertTrue(saved.done)
+        assertEquals(today, saved.dueDate)
+        assertEquals(0, saved.reminderMinutes)
+        assertEquals(500L, f.reminderScheduler.scheduledTodos.single().id)
     }
 
     @Test

@@ -5,6 +5,8 @@ import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
+import com.zenkit.calendar.domain.todo.Todo
+import com.zenkit.calendar.domain.todo.TodoPriority
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -323,5 +325,144 @@ class IcsCodecTest {
             "END:VCALENDAR",
         ).joinToString("\r\n")
         assertEquals(listOf(5), IcsCodec.import(text, shanghai).single().reminders)
+    }
+
+    @Test
+    fun `export then import round trips todo with all fields`() {
+        val doneAt = Instant.parse("2026-12-31T02:00:00Z").toEpochMilli()
+        val todo = Todo(
+            id = 6L,
+            title = "交报告;含逗号,和\\反斜杠",
+            note = "第一行\n第二行",
+            dueDate = LocalDate.of(2027, 1, 5),
+            priority = TodoPriority.HIGH,
+            done = true,
+            doneAt = doneAt,
+            reminderMinutes = 1440,
+            repeat = RecurrenceRule(RecurrenceUnit.MONTH, 2),
+        )
+        val text = IcsCodec.export(emptyList(), shanghai, nowMillis = 0L, todos = listOf(todo))
+        assertTrue(text.contains("BEGIN:VTODO"))
+        assertTrue(text.contains("DUE;VALUE=DATE:20270105"))
+        assertTrue(text.contains("PRIORITY:1"))
+        assertTrue(text.contains("STATUS:COMPLETED"))
+        assertTrue(text.contains("COMPLETED:20261231T020000Z"))
+        assertTrue(text.contains("TRIGGER:-PT15H"))
+        val restored = IcsCodec.importTodos(text, shanghai).single()
+        assertEquals(todo.title, restored.title)
+        assertEquals(todo.note, restored.note)
+        assertEquals(todo.dueDate, restored.dueDate)
+        assertEquals(todo.priority, restored.priority)
+        assertTrue(restored.done)
+        assertEquals(todo.doneAt, restored.doneAt)
+        assertEquals(todo.reminderMinutes, restored.reminderMinutes)
+        assertEquals(todo.repeat, restored.repeat)
+        assertEquals(0L, restored.id)
+        assertTrue(IcsCodec.import(text, shanghai).isEmpty())
+    }
+
+    @Test
+    fun `todo reminders round trip all presets and completed state`() {
+        val due = LocalDate.of(2027, 2, 1)
+        val presets = listOf(0, 1440, 4320)
+        val todos = presets.map { minutes ->
+            Todo(
+                id = 1L,
+                title = "提前 $minutes",
+                dueDate = due,
+                priority = if (minutes == 0) TodoPriority.NONE else TodoPriority.LOW,
+                reminderMinutes = minutes,
+            )
+        }
+        val text = IcsCodec.export(emptyList(), shanghai, nowMillis = 0L, todos = todos)
+        assertTrue(text.contains("TRIGGER:PT9H"))
+        assertTrue(text.contains("TRIGGER:-PT15H"))
+        assertTrue(text.contains("TRIGGER:-PT63H"))
+        val restored = IcsCodec.importTodos(text, shanghai)
+        assertEquals(presets, restored.map { it.reminderMinutes })
+        assertEquals(
+            listOf(TodoPriority.NONE, TodoPriority.LOW, TodoPriority.LOW),
+            restored.map { it.priority },
+        )
+    }
+
+    @Test
+    fun `import parses external vtodo fields and skips empty ones`() {
+        val text = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VTODO",
+            "SUMMARY:外部待办",
+            "DESCRIPTION:备注\\,含逗号",
+            "DUE;VALUE=DATE:20270105",
+            "PRIORITY:5",
+            "STATUS:NEEDS-ACTION",
+            "RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=20270301",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER:-PT15H",
+            "END:VALARM",
+            "END:VTODO",
+            "BEGIN:VTODO",
+            "SUMMARY:已完成项",
+            "DUE:20270106T090000Z",
+            "PRIORITY:7",
+            "STATUS:COMPLETED",
+            "COMPLETED:20261231T020000Z",
+            "END:VTODO",
+            "BEGIN:VTODO",
+            "DTSTART:20270108T090000",
+            "SUMMARY:非预设提醒",
+            "DUE;VALUE=DATE:20270108",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "TRIGGER:-PT15M",
+            "END:VALARM",
+            "END:VTODO",
+            "BEGIN:VTODO",
+            "END:VTODO",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        val parsed = IcsCodec.parse(text, shanghai)
+        assertTrue(parsed.events.isEmpty())
+        assertEquals(3, parsed.todos.size)
+
+        val first = parsed.todos[0]
+        assertEquals("外部待办", first.title)
+        assertEquals("备注,含逗号", first.note)
+        assertEquals(LocalDate.of(2027, 1, 5), first.dueDate)
+        assertEquals(TodoPriority.MEDIUM, first.priority)
+        assertEquals(false, first.done)
+        assertNull(first.doneAt)
+        assertEquals(1440, first.reminderMinutes)
+        assertEquals(RecurrenceRule(RecurrenceUnit.WEEK, 2), first.repeat)
+
+        val second = parsed.todos[1]
+        assertEquals("已完成项", second.title)
+        assertTrue(second.done)
+        assertEquals(Instant.parse("2026-12-31T02:00:00Z").toEpochMilli(), second.doneAt)
+        assertEquals(TodoPriority.LOW, second.priority)
+        assertEquals(LocalDate.of(2027, 1, 6), second.dueDate)
+        assertNull(second.reminderMinutes)
+
+        val third = parsed.todos[2]
+        assertEquals("非预设提醒", third.title)
+        assertNull(third.reminderMinutes)
+    }
+
+    @Test
+    fun `mixed calendar keeps events and todos separate`() {
+        val event = CalendarEvent(
+            id = 1L,
+            title = "会议",
+            startAt = millis(LocalDate.of(2026, 12, 29), 9),
+            endAt = millis(LocalDate.of(2026, 12, 29), 10),
+        )
+        val todo = Todo(id = 2L, title = "买牛奶", dueDate = LocalDate.of(2026, 12, 30))
+        val text = IcsCodec.export(listOf(event), shanghai, nowMillis = 0L, todos = listOf(todo))
+        val parsed = IcsCodec.parse(text, shanghai)
+        assertEquals(listOf("会议"), parsed.events.map { it.title })
+        assertEquals(listOf("买牛奶"), parsed.todos.map { it.title })
+        assertEquals(listOf("会议"), IcsCodec.import(text, shanghai).map { it.title })
+        assertEquals(listOf("买牛奶"), IcsCodec.importTodos(text, shanghai).map { it.title })
     }
 }

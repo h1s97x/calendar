@@ -5,6 +5,9 @@ import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
+import com.zenkit.calendar.domain.todo.Todo
+import com.zenkit.calendar.domain.todo.TodoPriority
+import com.zenkit.calendar.domain.todo.TodoReminders
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -15,20 +18,28 @@ import java.util.Locale
 
 /**
  * 轻量 ICS（iCalendar，RFC 5545 子集）编解码：
- * 支持 VEVENT 的标题、备注、地点、分类、全天/定时、RRULE 重复与 VALARM 提醒。
+ * 支持 VEVENT 的标题、备注、地点、分类、全天/定时、RRULE 重复与 VALARM 提醒，
+ * 以及 VTODO 的标题、备注、截止日期、优先级、完成状态、RRULE 重复与 VALARM 提醒。
  */
 object IcsCodec {
+
+    /** ICS 解析结果：日程与待办分开返回。 */
+    data class Parsed(
+        val events: List<CalendarEvent>,
+        val todos: List<Todo>,
+    )
 
     private const val CRLF = "\r\n"
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT)
     private val LOCAL_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss", Locale.ROOT)
     private val UTC_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT)
 
-    /** 把日程导出为完整 VCALENDAR 文本（CRLF 换行、75 字节折行）。 */
+    /** 把日程与待办导出为完整 VCALENDAR 文本（CRLF 换行、75 字节折行）。 */
     fun export(
         events: List<CalendarEvent>,
         zone: ZoneId = ZoneId.systemDefault(),
         nowMillis: Long = System.currentTimeMillis(),
+        todos: List<Todo> = emptyList(),
     ): String {
         val stamp = Instant.ofEpochMilli(nowMillis).atZone(ZoneOffset.UTC).format(UTC_FMT)
         val out = StringBuilder()
@@ -60,13 +71,7 @@ object IcsCodec {
             if (event.location.isNotBlank()) line("LOCATION:${escape(event.location)}")
             if (event.category != EventCategory.DEFAULT) line("CATEGORIES:${event.category.name}")
             event.recurrence?.let { rule ->
-                val freq = when (rule.unit) {
-                    RecurrenceUnit.DAY -> "DAILY"
-                    RecurrenceUnit.WEEK -> "WEEKLY"
-                    RecurrenceUnit.MONTH -> "MONTHLY"
-                    RecurrenceUnit.YEAR -> "YEARLY"
-                }
-                val sb = StringBuilder("RRULE:FREQ=$freq")
+                val sb = StringBuilder("RRULE:FREQ=${freqName(rule.unit)}")
                 if (rule.interval > 1) sb.append(";INTERVAL=${rule.interval}")
                 rule.until?.let { until ->
                     if (event.allDay) {
@@ -99,31 +104,89 @@ object IcsCodec {
             }
             line("END:VEVENT")
         }
+        for (todo in todos) {
+            line("BEGIN:VTODO")
+            line("UID:todo-${todo.id}@zenkit.calendar")
+            line("DTSTAMP:$stamp")
+            line("SUMMARY:${escape(todo.title)}")
+            if (todo.note.isNotBlank()) line("DESCRIPTION:${escape(todo.note)}")
+            todo.dueDate?.let { line("DUE;VALUE=DATE:${it.format(DATE_FMT)}") }
+            when (todo.priority) {
+                TodoPriority.HIGH -> line("PRIORITY:1")
+                TodoPriority.MEDIUM -> line("PRIORITY:5")
+                TodoPriority.LOW -> line("PRIORITY:9")
+                TodoPriority.NONE -> Unit
+            }
+            line("STATUS:${if (todo.done) "COMPLETED" else "NEEDS-ACTION"}")
+            if (todo.done) {
+                todo.doneAt?.let {
+                    line("COMPLETED:${Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).format(UTC_FMT)}")
+                }
+            }
+            todo.repeat?.let { rule ->
+                val sb = StringBuilder("RRULE:FREQ=${freqName(rule.unit)}")
+                if (rule.interval > 1) sb.append(";INTERVAL=${rule.interval}")
+                line(sb.toString())
+            }
+            val reminder = todo.reminderMinutes
+            if (reminder != null && reminder >= 0 && todo.dueDate != null) {
+                // 待办提醒时刻 = 截止日 9:00 - 提前分钟数；以截止日 00:00 为基准换算成触发器偏移
+                val offset = TodoReminders.DUE_HOUR * 60 - reminder
+                line("BEGIN:VALARM")
+                line("ACTION:DISPLAY")
+                line("DESCRIPTION:待办提醒")
+                line("TRIGGER:${if (offset >= 0) formatDuration(offset) else "-" + formatDuration(-offset)}")
+                line("END:VALARM")
+            }
+            line("END:VTODO")
+        }
         line("END:VCALENDAR")
         return out.toString()
     }
 
-    /** 解析 ICS 文本中的全部有效 VEVENT；无法解析的条目会被跳过。 */
-    fun import(text: String, zone: ZoneId = ZoneId.systemDefault()): List<CalendarEvent> {
+    /** 解析 ICS 文本中的全部有效 VEVENT 与 VTODO；无法解析的条目会被跳过。 */
+    fun parse(text: String, zone: ZoneId = ZoneId.systemDefault()): Parsed {
         val lines = unfold(text)
         val events = ArrayList<CalendarEvent>()
-        var builder: VEventBuilder? = null
+        val todos = ArrayList<Todo>()
+        var eventBuilder: VEventBuilder? = null
+        var todoBuilder: VTodoBuilder? = null
         for (raw in lines) {
             val trimmed = raw.trim()
             val upper = trimmed.uppercase(Locale.ROOT)
             if (upper == "BEGIN:VEVENT") {
-                builder = VEventBuilder(zone)
+                eventBuilder = VEventBuilder(zone)
+                todoBuilder = null
                 continue
             }
             if (upper == "END:VEVENT") {
-                builder?.build(zone)?.let { events += it }
-                builder = null
+                eventBuilder?.build(zone)?.let { events += it }
+                eventBuilder = null
                 continue
             }
-            builder?.accept(raw)
+            if (upper == "BEGIN:VTODO") {
+                todoBuilder = VTodoBuilder()
+                eventBuilder = null
+                continue
+            }
+            if (upper == "END:VTODO") {
+                todoBuilder?.build()?.let { todos += it }
+                todoBuilder = null
+                continue
+            }
+            val eb = eventBuilder
+            if (eb != null) eb.accept(raw) else todoBuilder?.accept(raw, zone)
         }
-        return events
+        return Parsed(events, todos)
     }
+
+    /** 解析 ICS 文本中的全部有效 VEVENT；无法解析的条目会被跳过。 */
+    fun import(text: String, zone: ZoneId = ZoneId.systemDefault()): List<CalendarEvent> =
+        parse(text, zone).events
+
+    /** 解析 ICS 文本中的全部有效 VTODO；无法解析的条目会被跳过。 */
+    fun importTodos(text: String, zone: ZoneId = ZoneId.systemDefault()): List<Todo> =
+        parse(text, zone).todos
 
     // ---------- 导出辅助 ----------
 
@@ -140,13 +203,22 @@ object IcsCodec {
         }
     }
 
-    private fun formatTrigger(minutes: Int): String = when {
-        minutes == 0 -> "-PT0M"
-        minutes % 1440 == 0 -> "-P${minutes / 1440}D"
-        minutes % 60 == 0 -> "-PT${minutes / 60}H"
-        minutes > 60 -> "-PT${minutes / 60}H${minutes % 60}M"
-        else -> "-PT${minutes}M"
+    private fun freqName(unit: RecurrenceUnit): String = when (unit) {
+        RecurrenceUnit.DAY -> "DAILY"
+        RecurrenceUnit.WEEK -> "WEEKLY"
+        RecurrenceUnit.MONTH -> "MONTHLY"
+        RecurrenceUnit.YEAR -> "YEARLY"
     }
+
+    private fun formatDuration(minutes: Int): String = when {
+        minutes == 0 -> "PT0M"
+        minutes % 1440 == 0 -> "P${minutes / 1440}D"
+        minutes % 60 == 0 -> "PT${minutes / 60}H"
+        minutes > 60 -> "PT${minutes / 60}H${minutes % 60}M"
+        else -> "PT${minutes}M"
+    }
+
+    private fun formatTrigger(minutes: Int): String = "-" + formatDuration(minutes)
 
     /** 按 75 字节折行（续行以单个空格开头）。 */
     private fun foldLine(line: String): String {
@@ -265,19 +337,33 @@ object IcsCodec {
         return RecurrenceRule(unit = unit, interval = interval, until = until)
     }
 
-    private fun parseTriggerMinutes(value: String, params: String): Int? {
-        if (params.contains("VALUE=DATE-TIME", ignoreCase = true)) return null
-        val v = value.trim().trim('"')
-        if (v.isEmpty() || v.startsWith("+")) return null
-        val body = v.removePrefix("-")
+    private fun parseDurationMinutes(body: String): Int? {
         val match = Regex("^P(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$")
             .matchEntire(body) ?: return null
         val weeks = match.groupValues[1].toIntOrNull() ?: 0
         val days = match.groupValues[2].toIntOrNull() ?: 0
         val hours = match.groupValues[3].toIntOrNull() ?: 0
         val minutes = match.groupValues[4].toIntOrNull() ?: 0
-        val total = weeks * 7 * 1440 + days * 1440 + hours * 60 + minutes
-        return total
+        return weeks * 7 * 1440 + days * 1440 + hours * 60 + minutes
+    }
+
+    /** VEVENT 的触发器：返回提前分钟数（正数），忽略绝对时间与正向触发器。 */
+    private fun parseTriggerMinutes(value: String, params: String): Int? {
+        if (params.contains("VALUE=DATE-TIME", ignoreCase = true)) return null
+        val v = value.trim().trim('"')
+        if (v.isEmpty() || v.startsWith("+")) return null
+        return parseDurationMinutes(v.removePrefix("-"))
+    }
+
+    /** VTODO 的触发器：保留符号（相对 DUE 日期 00:00 偏移的分钟数）。 */
+    private fun parseTriggerOffsetMinutes(value: String, params: String): Int? {
+        if (params.contains("VALUE=DATE-TIME", ignoreCase = true)) return null
+        val v = value.trim().trim('"')
+        if (v.isEmpty()) return null
+        val sign = if (v.startsWith("-")) -1 else 1
+        val body = if (v.startsWith("-") || v.startsWith("+")) v.substring(1) else v
+        val total = parseDurationMinutes(body) ?: return null
+        return sign * total
     }
 
     private class VEventBuilder(private val zone: ZoneId) {
@@ -368,6 +454,91 @@ object IcsCodec {
                 reminders = reminders.distinct().sorted(),
                 recurrence = rrule?.let { parseRRule(it) },
                 excludedDates = excluded.toSet(),
+            )
+        }
+    }
+
+    private class VTodoBuilder {
+        private var summary: String? = null
+        private var description: String? = null
+        private var dueDate: LocalDate? = null
+        private var priority: Int? = null
+        private var status: String? = null
+        private var completedMillis: Long? = null
+        private var rrule: String? = null
+        private var inAlarm: Boolean = false
+        private val reminders = ArrayList<Int>()
+
+        fun accept(raw: String, zone: ZoneId) {
+            val colon = raw.indexOf(':')
+            if (colon <= 0) return
+            val left = raw.substring(0, colon)
+            val value = raw.substring(colon + 1)
+            val name = left.substringBefore(';').trim().uppercase(Locale.ROOT)
+            val params = left.substringAfter(';', "")
+            if (name == "BEGIN" && value.trim().equals("VALARM", ignoreCase = true)) {
+                inAlarm = true
+                return
+            }
+            if (name == "END" && value.trim().equals("VALARM", ignoreCase = true)) {
+                inAlarm = false
+                return
+            }
+            if (inAlarm) {
+                if (name == "TRIGGER") {
+                    parseTriggerOffsetMinutes(value, params)?.let { reminders += it }
+                }
+                return
+            }
+            when (name) {
+                "SUMMARY" -> summary = unescape(value)
+                "DESCRIPTION" -> description = unescape(value)
+                "DUE" -> parseDateOrTime(value, params, zone)?.let { (millis, _) ->
+                    dueDate = EventTime.toLocalDate(millis, zone)
+                }
+                "PRIORITY" -> priority = value.trim().toIntOrNull()
+                "STATUS" -> status = value.trim()
+                "COMPLETED" -> parseDateOrTime(value, params, zone)?.let { (millis, _) ->
+                    completedMillis = millis
+                }
+                "RRULE" -> rrule = value
+            }
+        }
+
+        fun build(): Todo? {
+            val rawTitle = summary?.trim().orEmpty()
+            val note = description?.trim().orEmpty()
+            val due = dueDate
+            val done = status?.equals("COMPLETED", ignoreCase = true) == true || completedMillis != null
+            if (rawTitle.isEmpty() && note.isEmpty() && due == null && reminders.isEmpty() && status == null) {
+                return null
+            }
+            val trigger = reminders.firstOrNull()
+            val reminderMinutes = if (trigger != null && due != null) {
+                val candidate = TodoReminders.DUE_HOUR * 60 - trigger
+                candidate.takeIf { it in TodoReminders.PRESETS }
+            } else {
+                null
+            }
+            val mappedPriority = when (priority ?: 0) {
+                in 1..4 -> TodoPriority.HIGH
+                5 -> TodoPriority.MEDIUM
+                in 6..9 -> TodoPriority.LOW
+                else -> TodoPriority.NONE
+            }
+            val repeat = rrule?.let { parseRRule(it) }?.let {
+                RecurrenceRule(unit = it.unit, interval = it.interval)
+            }
+            return Todo(
+                id = 0L,
+                title = rawTitle.ifBlank { "未命名待办" }.take(100),
+                note = note.take(2000),
+                dueDate = due,
+                priority = mappedPriority,
+                done = done,
+                doneAt = if (done) completedMillis else null,
+                reminderMinutes = reminderMinutes,
+                repeat = repeat,
             )
         }
     }
