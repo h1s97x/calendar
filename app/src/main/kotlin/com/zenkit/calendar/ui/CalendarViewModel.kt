@@ -257,6 +257,7 @@ class CalendarViewModel(
             sort = sort,
             hideCompleted = hide,
             totalCount = todos.size,
+            completedCount = todos.count { it.done },
         )
     }
 
@@ -822,6 +823,15 @@ class CalendarViewModel(
             val next = TodoRepeatRules.toggleDone(todo, todayFlow.value, System.currentTimeMillis())
             todoRepository.save(next)
             reminderScheduler.scheduleTodo(next)
+        }
+    }
+
+    fun clearCompletedTodos() {
+        viewModelScope.launch {
+            val completed = todoRepository.all().filter { it.done }
+            if (completed.isEmpty()) return@launch
+            completed.forEach { reminderScheduler.cancelTodo(it.id) }
+            todoRepository.deleteCompleted()
         }
     }
 

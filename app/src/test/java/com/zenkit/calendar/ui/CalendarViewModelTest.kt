@@ -186,6 +186,12 @@ class CalendarViewModelTest {
             deleted += id
             flow.value = flow.value.filterNot { it.id == id }
         }
+
+        override suspend fun deleteCompleted() {
+            val completed = flow.value.filter { it.done }
+            deleted += completed.map { it.id }
+            flow.value = flow.value.filterNot { it.done }
+        }
     }
 
     private class FakeReminderScheduler : ReminderScheduler {
@@ -1273,6 +1279,22 @@ class CalendarViewModelTest {
         assertEquals(2L, f.reminderScheduler.scheduledTodos.single().id)
         assertTrue(f.reminderScheduler.scheduledTodos.single().done)
         assertTrue(f.vm.uiState.value.todo.items.first { it.id == 2L }.done)
+    }
+
+    @Test
+    fun `clearCompletedTodos removes done todos and cancels reminders`() {
+        val f = fix(
+            initialTodos = listOf(
+                Todo(id = 1L, title = "已完成", done = true),
+                Todo(id = 2L, title = "进行中"),
+            ),
+        )
+        assertEquals(1, f.vm.uiState.value.todo.completedCount)
+        f.vm.clearCompletedTodos()
+        assertEquals(listOf(1L), f.todoRepository.deleted)
+        assertEquals(listOf(1L), f.reminderScheduler.cancelledTodoIds)
+        assertEquals(listOf(2L), f.vm.uiState.value.todo.items.map { it.id })
+        assertEquals(0, f.vm.uiState.value.todo.completedCount)
     }
 
     @Test

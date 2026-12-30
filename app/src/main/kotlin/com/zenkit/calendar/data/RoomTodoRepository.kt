@@ -40,6 +40,10 @@ class RoomTodoRepository(
     override suspend fun delete(id: Long) {
         dao.deleteById(id)
     }
+
+    override suspend fun deleteCompleted() {
+        dao.deleteCompleted()
+    }
 }
 
 private fun TodoEntity.toDomain(): Todo = Todo(

@@ -34,4 +34,7 @@ interface TodoDao {
 
     @Query("DELETE FROM todos WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM todos WHERE done = 1")
+    suspend fun deleteCompleted()
 }

@@ -209,6 +209,7 @@ data class TodoUiState(
     val sort: TodoSort = TodoSort.BY_TIME,
     val hideCompleted: Boolean = false,
     val totalCount: Int = 0,
+    val completedCount: Int = 0,
 )
 
 data class SearchUiState(

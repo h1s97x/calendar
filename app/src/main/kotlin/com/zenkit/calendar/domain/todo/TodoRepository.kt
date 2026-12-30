@@ -11,4 +11,5 @@ interface TodoRepository {
     suspend fun findById(id: Long): Todo?
     suspend fun save(todo: Todo): Long
     suspend fun delete(id: Long)
+    suspend fun deleteCompleted()
 }

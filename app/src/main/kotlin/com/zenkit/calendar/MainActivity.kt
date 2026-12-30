@@ -276,6 +276,7 @@ class MainActivity : ComponentActivity() {
                                             onSetSort = viewModel::setTodoSort,
                                             onToggleHideCompleted = viewModel::toggleHideCompleted,
                                             onToggleDone = viewModel::toggleTodoDone,
+                                            onClearCompleted = viewModel::clearCompletedTodos,
                                             onNewTodo = viewModel::newTodo,
                                             onEditTodo = viewModel::editTodo,
                                         )

@@ -193,6 +193,10 @@
     <string name="todo_sort_time">按时间</string>
     <string name="todo_sort_priority">按优先级</string>
     <string name="todo_hide_completed">隐藏已完成</string>
+    <string name="todo_clear_completed">清除已完成（%1$d）</string>
+    <string name="todo_clear_completed_title">清除已完成待办</string>
+    <string name="todo_clear_completed_message">确定要删除 %1$d 条已完成的待办吗？此操作无法撤销。</string>
+    <string name="todo_clear_completed_confirm">清除</string>
     <string name="todo_empty">暂无待办</string>
     <string name="todo_empty_hint">点击右下角「新建」添加待办</string>
     <string name="todo_empty_filtered">当前筛选条件下没有待办</string>

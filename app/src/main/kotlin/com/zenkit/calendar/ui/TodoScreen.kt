@@ -25,11 +25,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,11 +66,13 @@ fun TodoScreen(
     onSetSort: (TodoSort) -> Unit,
     onToggleHideCompleted: () -> Unit,
     onToggleDone: (Todo) -> Unit,
+    onClearCompleted: () -> Unit,
     onNewTodo: () -> Unit,
     onEditTodo: (Todo) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val responsive = rememberResponsiveLayout()
+    var showClearConfirm by remember { mutableStateOf(false) }
     val filterLabels = TodoFilter.entries.map { filter ->
         stringResource(
             when (filter) {
@@ -158,6 +165,22 @@ fun TodoScreen(
                             )
                         }
                     }
+                    if (state.completedCount > 0) {
+                        item(key = "todo-clear-completed") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                ChipButton(
+                                    text = stringResource(
+                                        R.string.todo_clear_completed,
+                                        state.completedCount,
+                                    ),
+                                    onClick = { showClearConfirm = true },
+                                )
+                            }
+                        }
+                    }
 
                     when {
                         state.items.isEmpty() -> {
@@ -216,6 +239,46 @@ fun TodoScreen(
                     .padding(end = 20.dp, bottom = 16.dp),
             )
         }
+    }
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = scheme.surface,
+            tonalElevation = 0.dp,
+            title = {
+                Text(
+                    text = stringResource(R.string.todo_clear_completed_title),
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.todo_clear_completed_message, state.completedCount),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirm = false
+                        onClearCompleted()
+                    },
+                ) {
+                    Text(stringResource(R.string.todo_clear_completed_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
