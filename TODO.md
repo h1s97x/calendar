@@ -10,7 +10,7 @@
 - [x] 多选批量删除日程：新增 `EventBatchDelete.plan` 纯逻辑（去重、单次整条删除、重复日程仅追加所选日期到 `excludedDates`），ViewModel `deleteEvents` 删除 / 更新、取消或重排提醒并刷新小组件；多选操作条新增「删除」+ 确认弹窗，切日期 / 视图清空选择；`EventBatchDeleteTest` + ViewModel 单测覆盖
 - [x] TODO 复核：`TODO.md` 剩余项均为真机 / 模拟器未验、2028 年节假日未公布或 CalDAV 与纯离线冲突，主代码无 TODO/FIXME 注释；本轮为竞品对标第四轮，按 P0 / P1 自主选取四项纯代码能力补齐
 - [x] 单测：新增 `QuickAddParserTest`（14）、`ThemeModeTest`（3）、`EventBatchDeleteTest`（3）与 `CalendarViewModelTest` 主题 / 清除已完成 / 批量删除（3），共新增 23 个
-- 本轮收尾：`:app:testDebugUnitTest` 共 271 个单测（31 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为待回填字节，`:app:ktlintCheck` 通过
+- 本轮收尾：`:app:testDebugUnitTest` 共 271 个单测（31 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 11,675,831 字节（约 11.1 MB），`:app:ktlintCheck` 通过
 - 说明：本轮未开模拟器 / 真机，快速添加提示与应用、设置页外观切换后的浅色 / 深色视觉、清除已完成按钮与弹窗、多选删除操作条与弹窗仅通过编译、ktlint、纯逻辑与 ViewModel 单测验证，见下方未验清单与 `docs/acceptance.md` 第 13 节
 
 ## 已完成（2026-12-31 · 竞品对标第三轮：工作日重复与保存前时间冲突提示）
