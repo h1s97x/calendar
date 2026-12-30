@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -283,6 +284,7 @@ internal fun BottomTabBar(
     selected: BottomTab,
     onSelect: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
+    maxWidthDp: Int? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Box(
@@ -290,9 +292,12 @@ internal fun BottomTabBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 32.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .adaptiveTabBarWidth(maxWidthDp)
+                .fillMaxWidth(),
             shape = RoundedCornerShape(30.dp),
             color = scheme.surface,
             shadowElevation = 10.dp,
@@ -321,6 +326,9 @@ internal fun BottomTabBar(
         }
     }
 }
+
+private fun Modifier.adaptiveTabBarWidth(maxWidthDp: Int?): Modifier =
+    if (maxWidthDp == null) this else this.widthIn(max = maxWidthDp.dp)
 
 @Composable
 private fun BottomTabItem(

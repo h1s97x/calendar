@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,6 +100,7 @@ fun CalendarScreen(
 ) {
     val scheme = MaterialTheme.colorScheme
     val holder = remember { ViewSnapshots() }
+    val responsive = rememberResponsiveLayout()
 
     // 翻页方向：与上一次的取值比较，决定动画向左还是向右滑。
     var prevMonth by remember { mutableStateOf(state.visibleMonth) }
@@ -173,6 +178,7 @@ fun CalendarScreen(
                         state = state,
                         holder = holder,
                         forward = monthForward,
+                        responsive = responsive,
                         onSelectDate = onSelectDate,
                         onEditEvent = onEditEvent,
                     )
@@ -184,6 +190,7 @@ fun CalendarScreen(
                         selectedDate = state.selectedDate,
                         holder = holder,
                         forward = weekForward,
+                        responsive = responsive,
                         onSelectDate = onSelectDate,
                         onEditEvent = onEditEvent,
                     )
@@ -192,6 +199,7 @@ fun CalendarScreen(
                         state = state,
                         weekDays = weekDaysNow,
                         holder = holder,
+                        responsive = responsive,
                         onSelectDate = onSelectDate,
                         onEditEvent = onEditEvent,
                     )
@@ -201,6 +209,7 @@ fun CalendarScreen(
                         state = state,
                         holder = holder,
                         forward = yearForward,
+                        responsive = responsive,
                         onSelectMonth = onSelectMonth,
                         onJumpToDate = onJumpToDate,
                     )
@@ -221,9 +230,53 @@ private fun MonthContent(
     state: CalendarUiState,
     holder: ViewSnapshots,
     forward: Boolean,
+    responsive: ResponsiveLayout,
     onSelectDate: (LocalDate) -> Unit,
     onEditEvent: (EventOccurrence) -> Unit,
 ) {
+    if (responsive.twoPaneCalendar) {
+        // 宽屏双栏：左侧月历网格独立滚动，右侧选中日详情与日程列表独立滚动。
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, top = 8.dp, bottom = 110.dp),
+            ) {
+                AnimatedContent(
+                    targetState = state.visibleMonth,
+                    transitionSpec = { pageTurnTransition(forward) },
+                    label = "monthGridWide",
+                ) { month ->
+                    val snap = holder.monthCache[month]
+                    if (snap != null) {
+                        MonthGridSection(
+                            cells = snap.cells,
+                            labels = snap.labels,
+                            selectedDate = state.selectedDate,
+                            datesWithEvents = snap.datesWithEvents,
+                            onSelectDate = onSelectDate,
+                            weekStart = state.weekStartDay,
+                        )
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(end = 20.dp, top = 8.dp, bottom = 110.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                monthDayAgendaItems(state = state, onEditEvent = onEditEvent)
+            }
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
@@ -248,38 +301,45 @@ private fun MonthContent(
                 }
             }
         }
-        item(key = "month-day-header") {
-            AnimatedContent(
-                targetState = state.selectedDate,
-                transitionSpec = { headerTransition() },
-                label = "monthDayHeader",
-            ) { date ->
-                val isCurrent = date == state.selectedDate
-                SelectedDayHeader(
-                    date = date,
-                    label = if (isCurrent) state.selectedLabel else null,
-                    lunarDetail = if (isCurrent) state.lunarDetailText else "",
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+        monthDayAgendaItems(state = state, onEditEvent = onEditEvent)
+    }
+}
+
+private fun LazyListScope.monthDayAgendaItems(
+    state: CalendarUiState,
+    onEditEvent: (EventOccurrence) -> Unit,
+) {
+    item(key = "month-day-header") {
+        AnimatedContent(
+            targetState = state.selectedDate,
+            transitionSpec = { headerTransition() },
+            label = "monthDayHeader",
+        ) { date ->
+            val isCurrent = date == state.selectedDate
+            SelectedDayHeader(
+                date = date,
+                label = if (isCurrent) state.selectedLabel else null,
+                lunarDetail = if (isCurrent) state.lunarDetailText else "",
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
-        if (state.selectedDayOccurrences.isEmpty()) {
-            item(key = "month-day-empty") {
-                DayEmpty()
-            }
-        } else {
-            items(
-                items = state.selectedDayOccurrences,
-                key = { "${it.event.id}-${it.index}" },
-            ) { occurrence ->
-                EventCard(
-                    event = occurrence.event,
-                    startAt = occurrence.startAt,
-                    endAt = occurrence.endAt,
-                    onClick = { onEditEvent(occurrence) },
-                    modifier = Modifier.animateItem(),
-                )
-            }
+    }
+    if (state.selectedDayOccurrences.isEmpty()) {
+        item(key = "month-day-empty") {
+            DayEmpty()
+        }
+    } else {
+        items(
+            items = state.selectedDayOccurrences,
+            key = { "${it.event.id}-${it.index}" },
+        ) { occurrence ->
+            EventCard(
+                event = occurrence.event,
+                startAt = occurrence.startAt,
+                endAt = occurrence.endAt,
+                onClick = { onEditEvent(occurrence) },
+                modifier = Modifier.animateItem(),
+            )
         }
     }
 }
@@ -292,9 +352,89 @@ private fun WeekContent(
     selectedDate: LocalDate,
     holder: ViewSnapshots,
     forward: Boolean,
+    responsive: ResponsiveLayout,
     onSelectDate: (LocalDate) -> Unit,
     onEditEvent: (EventOccurrence) -> Unit,
 ) {
+    if (responsive.weekAgendaColumns > 1) {
+        // 宽屏：周条保留在顶部，周议程按 4/3 天拆成两栏并行滚动。
+        AnimatedContent(
+            targetState = weekStart,
+            transitionSpec = { pageTurnTransition(forward) },
+            modifier = Modifier.fillMaxSize(),
+            label = "weekWide",
+        ) { ws ->
+            val days = if (ws == weekStart) weekDays else holder.weekCache[ws]?.first ?: weekDays
+            val agenda = if (ws == weekStart) weekAgenda else holder.weekCache[ws]?.second ?: weekAgenda
+            val hasEvents = agenda.any { it.occurrences.isNotEmpty() }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 8.dp),
+            ) {
+                WeekStrip(days = days, selectedDate = selectedDate, onSelectDate = onSelectDate)
+                if (!hasEvents) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        EmptyState(
+                            icon = CalendarIcons.Clock,
+                            title = stringResource(R.string.week_no_events),
+                            hint = stringResource(R.string.week_no_events_hint),
+                            compact = true,
+                        )
+                    }
+                } else {
+                    val split = (agenda.size + 1) / 2
+                    val leftDays = agenda.take(split)
+                    val rightDays = agenda.drop(split)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = 110.dp),
+                        ) {
+                            WeekAgendaSection(
+                                days = leftDays,
+                                onSelectDate = onSelectDate,
+                                onEditEvent = onEditEvent,
+                            )
+                        }
+                        if (rightDays.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = 110.dp),
+                            ) {
+                                WeekAgendaSection(
+                                    days = rightDays,
+                                    onSelectDate = onSelectDate,
+                                    onEditEvent = onEditEvent,
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     val hasEvents = weekAgenda.any { it.occurrences.isNotEmpty() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -340,9 +480,75 @@ private fun DayContent(
     state: CalendarUiState,
     weekDays: List<WeekDayUi>,
     holder: ViewSnapshots,
+    responsive: ResponsiveLayout,
     onSelectDate: (LocalDate) -> Unit,
     onEditEvent: (EventOccurrence) -> Unit,
 ) {
+    if (responsive.twoPaneCalendar) {
+        // 宽屏双栏：左侧周条 + 全天日程，右侧 24 小时时间轴，各自独立滚动。
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(0.9f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 110.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                WeekStrip(days = weekDays, selectedDate = state.selectedDate, onSelectDate = onSelectDate)
+                val holidayName = state.selectedLabel.holidayName
+                if (holidayName != null) {
+                    SelectedDayHeader(
+                        date = state.selectedDate,
+                        label = state.selectedLabel,
+                        lunarDetail = "",
+                        showDate = false,
+                    )
+                }
+                if (state.selectedDayOccurrences.isEmpty()) {
+                    DayEmpty()
+                }
+                if (state.allDayOccurrences.isNotEmpty()) {
+                    DayAllDaySection(
+                        allDayOccurrences = state.allDayOccurrences,
+                        onEditEvent = onEditEvent,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1.1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(end = 4.dp, bottom = 110.dp),
+            ) {
+                AnimatedContent(
+                    targetState = state.selectedDate,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                    label = "dayTimelineWide",
+                ) { date ->
+                    val snap = if (date == state.selectedDate && state.timelineHours.isNotEmpty()) {
+                        DaySnapshot(state.allDayOccurrences, state.timelineHours)
+                    } else {
+                        holder.dayCache[date]
+                    }
+                    if (snap != null && snap.timeline.isNotEmpty()) {
+                        DayHoursTimeline(
+                            timelineHours = snap.timeline,
+                            onEditEvent = onEditEvent,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
@@ -397,9 +603,11 @@ private fun YearContent(
     state: CalendarUiState,
     holder: ViewSnapshots,
     forward: Boolean,
+    responsive: ResponsiveLayout,
     onSelectMonth: (YearMonth) -> Unit,
     onJumpToDate: (LocalDate) -> Unit,
 ) {
+    val columns = responsive.yearColumns
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
@@ -417,12 +625,12 @@ private fun YearContent(
                 }
                 if (snap != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        snap.months.chunked(2).forEach { pair ->
+                        snap.months.chunked(columns).forEach { rowMonths ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                pair.forEach { ym ->
+                                rowMonths.forEach { ym ->
                                     MiniMonthCard(
                                         yearMonth = ym.yearMonth,
                                         cells = ym.cells,
@@ -435,7 +643,7 @@ private fun YearContent(
                                         weekStart = state.weekStartDay,
                                     )
                                 }
-                                if (pair.size == 1) {
+                                repeat(columns - rowMonths.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }

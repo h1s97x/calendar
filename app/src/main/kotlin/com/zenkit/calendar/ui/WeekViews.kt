@@ -256,70 +256,96 @@ internal fun DayTimelineSection(
     onEditEvent: (EventOccurrence) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (allDayOccurrences.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(
-                    text = stringResource(R.string.timeline_all_day),
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                allDayOccurrences.forEach { occurrence ->
-                    EventCard(
-                        event = occurrence.event,
-                        startAt = occurrence.startAt,
-                        endAt = occurrence.endAt,
-                        onClick = { onEditEvent(occurrence) },
-                    )
-                }
-            }
+            DayAllDaySection(
+                allDayOccurrences = allDayOccurrences,
+                onEditEvent = onEditEvent,
+            )
         }
-        Surface(
-            shape = CalendarShapes.Card,
-            color = scheme.surface,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                timelineHours.forEach { slot ->
-                    Row(
+        DayHoursTimeline(
+            timelineHours = timelineHours,
+            onEditEvent = onEditEvent,
+        )
+    }
+}
+
+/** 全天日程列表（日视图独立分栏时也可单独使用）。 */
+@Composable
+internal fun DayAllDaySection(
+    allDayOccurrences: List<EventOccurrence>,
+    onEditEvent: (EventOccurrence) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (allDayOccurrences.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(
+            text = stringResource(R.string.timeline_all_day),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        allDayOccurrences.forEach { occurrence ->
+            EventCard(
+                event = occurrence.event,
+                startAt = occurrence.startAt,
+                endAt = occurrence.endAt,
+                onClick = { onEditEvent(occurrence) },
+            )
+        }
+    }
+}
+
+/** 00:00–23:00 小时时间轴（日视图独立分栏时也可单独使用）。 */
+@Composable
+internal fun DayHoursTimeline(
+    timelineHours: List<DayTimelineHour>,
+    onEditEvent: (EventOccurrence) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CalendarShapes.Card,
+        color = scheme.surface,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            timelineHours.forEach { slot ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = String.format(Locale.ROOT, "%02d:00", slot.hour),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        color = scheme.onSurfaceVariant,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.Top,
+                            .width(42.dp)
+                            .padding(top = 9.dp),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = String.format(Locale.ROOT, "%02d:00", slot.hour),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .width(42.dp)
-                                .padding(top = 9.dp),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (slot.occurrences.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 10.dp)
-                                        .height(1.dp)
-                                        .background(scheme.onSurface.copy(alpha = 0.06f)),
+                        if (slot.occurrences.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                                    .height(1.dp)
+                                    .background(scheme.onSurface.copy(alpha = 0.06f)),
+                            )
+                        } else {
+                            slot.occurrences.forEach { occurrence ->
+                                EventCard(
+                                    event = occurrence.event,
+                                    startAt = occurrence.startAt,
+                                    endAt = occurrence.endAt,
+                                    onClick = { onEditEvent(occurrence) },
                                 )
-                            } else {
-                                slot.occurrences.forEach { occurrence ->
-                                    EventCard(
-                                        event = occurrence.event,
-                                        startAt = occurrence.startAt,
-                                        endAt = occurrence.endAt,
-                                        onClick = { onEditEvent(occurrence) },
-                                    )
-                                }
                             }
                         }
                     }

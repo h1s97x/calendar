@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -64,6 +65,7 @@ fun TodoScreen(
     onEditTodo: (Todo) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val responsive = rememberResponsiveLayout()
     val filterLabels = TodoFilter.entries.map { filter ->
         stringResource(
             when (filter) {
@@ -81,98 +83,119 @@ fun TodoScreen(
             .fillMaxSize()
             .background(scheme.background),
     ) {
-        Column(
+        // 宽屏时列表与新建按钮限制在居中内容列内，避免平板/横屏下条目被拉得过宽。
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
+                .align(Alignment.TopCenter)
+                .fillMaxHeight()
+                .adaptiveContentWidth(responsive)
+                .fillMaxWidth(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.Bottom,
+                    .fillMaxSize()
+                    .statusBarsPadding(),
             ) {
-                Text(
-                    text = stringResource(R.string.tab_todo),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onBackground,
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.todo_total_count, state.totalCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "todo-filters") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TodoFilter.entries.forEachIndexed { index, filter ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = stringResource(R.string.tab_todo),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onBackground,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.todo_total_count, state.totalCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "todo-filters") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TodoFilter.entries.forEachIndexed { index, filter ->
+                                SelectChip(
+                                    text = filterLabels.getOrElse(index) { "" },
+                                    selected = state.filter == filter,
+                                    onClick = { onSetFilter(filter) },
+                                )
+                            }
+                        }
+                    }
+                    item(key = "todo-sort") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             SelectChip(
-                                text = filterLabels.getOrElse(index) { "" },
-                                selected = state.filter == filter,
-                                onClick = { onSetFilter(filter) },
+                                text = stringResource(R.string.todo_sort_time),
+                                selected = state.sort == TodoSort.BY_TIME,
+                                onClick = { onSetSort(TodoSort.BY_TIME) },
+                            )
+                            SelectChip(
+                                text = stringResource(R.string.todo_sort_priority),
+                                selected = state.sort == TodoSort.BY_PRIORITY,
+                                onClick = { onSetSort(TodoSort.BY_PRIORITY) },
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            HideCompletedToggle(
+                                hidden = state.hideCompleted,
+                                onClick = onToggleHideCompleted,
                             )
                         }
                     }
-                }
-                item(key = "todo-sort") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SelectChip(
-                            text = stringResource(R.string.todo_sort_time),
-                            selected = state.sort == TodoSort.BY_TIME,
-                            onClick = { onSetSort(TodoSort.BY_TIME) },
-                        )
-                        SelectChip(
-                            text = stringResource(R.string.todo_sort_priority),
-                            selected = state.sort == TodoSort.BY_PRIORITY,
-                            onClick = { onSetSort(TodoSort.BY_PRIORITY) },
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        HideCompletedToggle(
-                            hidden = state.hideCompleted,
-                            onClick = onToggleHideCompleted,
-                        )
-                    }
-                }
 
-                when {
-                    state.items.isEmpty() -> {
-                        item(key = "todo-empty") {
-                            if (state.totalCount > 0) {
-                                EmptyState(
-                                    icon = CalendarIcons.Todo,
-                                    title = stringResource(R.string.todo_empty_filtered),
-                                )
-                            } else {
-                                EmptyState(
-                                    icon = CalendarIcons.Todo,
-                                    title = stringResource(R.string.todo_empty),
-                                    hint = stringResource(R.string.todo_empty_hint),
-                                )
+                    when {
+                        state.items.isEmpty() -> {
+                            item(key = "todo-empty") {
+                                if (state.totalCount > 0) {
+                                    EmptyState(
+                                        icon = CalendarIcons.Todo,
+                                        title = stringResource(R.string.todo_empty_filtered),
+                                    )
+                                } else {
+                                    EmptyState(
+                                        icon = CalendarIcons.Todo,
+                                        title = stringResource(R.string.todo_empty),
+                                        hint = stringResource(R.string.todo_empty_hint),
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    state.sort == TodoSort.BY_TIME -> {
-                        state.groups.forEach { group ->
-                            item(key = "todo-group-${group.group.name}") {
-                                TodoGroupHeader(group.group)
+                        state.sort == TodoSort.BY_TIME -> {
+                            state.groups.forEach { group ->
+                                item(key = "todo-group-${group.group.name}") {
+                                    TodoGroupHeader(group.group)
+                                }
+                                items(items = group.todos, key = { it.id }) { todo ->
+                                    TodoRow(
+                                        todo = todo,
+                                        today = today,
+                                        onToggleDone = { onToggleDone(todo) },
+                                        onClick = { onEditTodo(todo) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
-                            items(items = group.todos, key = { it.id }) { todo ->
+                        }
+
+                        else -> {
+                            items(items = state.items, key = { it.id }) { todo ->
                                 TodoRow(
                                     todo = todo,
                                     today = today,
@@ -183,28 +206,16 @@ fun TodoScreen(
                             }
                         }
                     }
-
-                    else -> {
-                        items(items = state.items, key = { it.id }) { todo ->
-                            TodoRow(
-                                todo = todo,
-                                today = today,
-                                onToggleDone = { onToggleDone(todo) },
-                                onClick = { onEditTodo(todo) },
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
                 }
             }
+            NewFab(
+                onClick = onNewTodo,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = 16.dp),
+            )
         }
-        NewFab(
-            onClick = onNewTodo,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = 16.dp),
-        )
     }
 }
 

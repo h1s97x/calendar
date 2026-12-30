@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +85,8 @@ fun EditorScreen(
     BackHandler(onBack = onClose)
     val pickers = rememberDateTimePickers()
     val zone = remember { ZoneId.systemDefault() }
+    val responsive = rememberResponsiveLayout()
+    val wideSheet = responsive.contentMaxWidthDp != null
     val scheme = MaterialTheme.colorScheme
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val scrollState = rememberScrollState()
@@ -105,10 +109,19 @@ fun EditorScreen(
             },
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topInset + 6.dp),
-            shape = CalendarShapes.Sheet,
+            modifier = if (wideSheet) {
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(top = topInset + 6.dp, start = 24.dp, end = 24.dp, bottom = 16.dp)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = topInset + 6.dp)
+            },
+            shape = if (wideSheet) RoundedCornerShape(28.dp) else CalendarShapes.Sheet,
             color = scheme.background,
         ) {
             Column(

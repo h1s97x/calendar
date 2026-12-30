@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -55,6 +56,7 @@ fun SearchScreen(
 ) {
     BackHandler(onBack = onClose)
     val scheme = MaterialTheme.colorScheme
+    val responsive = rememberResponsiveLayout()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
@@ -65,7 +67,7 @@ fun SearchScreen(
         else -> PHASE_RESULTS
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background)
@@ -76,132 +78,140 @@ fun SearchScreen(
                         awaitPointerEvent()
                     }
                 }
-            }
-            .statusBarsPadding()
-            .imePadding(),
+            },
     ) {
-        Row(
+        Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxHeight()
+                .adaptiveContentWidth(responsive)
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .statusBarsPadding()
+                .imePadding(),
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .tappable(
-                        onClick = onClose,
-                        shape = CalendarShapes.Pill,
-                        pressedScale = 0.92f,
-                    )
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurfaceVariant,
+                Box(
+                    modifier = Modifier
+                        .tappable(
+                            onClick = onClose,
+                            shape = CalendarShapes.Pill,
+                            pressedScale = 0.92f,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.search_hint),
+                            fontSize = 15.sp,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = CalendarIcons.Search,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    trailingIcon = if (state.query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(
+                                    imageVector = CalendarIcons.Close,
+                                    contentDescription = stringResource(R.string.cd_clear_query),
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = CalendarShapes.Pill,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = scheme.surface,
+                        unfocusedContainerColor = scheme.surface,
+                        focusedBorderColor = scheme.primary,
+                        unfocusedBorderColor = Color.Transparent,
+                        cursorColor = scheme.primary,
+                        focusedTextColor = scheme.onSurface,
+                        unfocusedTextColor = scheme.onSurface,
+                        focusedPlaceholderColor = scheme.onSurfaceVariant,
+                        unfocusedPlaceholderColor = scheme.onSurfaceVariant,
+                        focusedLeadingIconColor = scheme.onSurfaceVariant,
+                        unfocusedLeadingIconColor = scheme.onSurfaceVariant,
+                        focusedTrailingIconColor = scheme.onSurfaceVariant,
+                        unfocusedTrailingIconColor = scheme.onSurfaceVariant,
+                    ),
                 )
             }
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = onQueryChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.search_hint),
-                        fontSize = 15.sp,
-                    )
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = {
+                    fadeIn(tween(durationMillis = 220)) togetherWith fadeOut(tween(durationMillis = 140))
                 },
-                leadingIcon = {
-                    Icon(
-                        imageVector = CalendarIcons.Search,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                modifier = Modifier.fillMaxSize(),
+                label = "searchPhase",
+            ) { targetPhase ->
+                when (targetPhase) {
+                    PHASE_PROMPT -> EmptyState(
+                        icon = CalendarIcons.Search,
+                        title = stringResource(R.string.search_prompt),
+                        modifier = Modifier.padding(top = 24.dp),
                     )
-                },
-                trailingIcon = if (state.query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(
-                                imageVector = CalendarIcons.Close,
-                                contentDescription = stringResource(R.string.cd_clear_query),
-                                tint = scheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
+
+                    PHASE_EMPTY -> EmptyState(
+                        icon = CalendarIcons.Search,
+                        title = stringResource(R.string.search_empty),
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "search-count") {
+                            Text(
+                                text = stringResource(R.string.search_result_count, state.results.size),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                             )
                         }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                shape = CalendarShapes.Pill,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = scheme.surface,
-                    unfocusedContainerColor = scheme.surface,
-                    focusedBorderColor = scheme.primary,
-                    unfocusedBorderColor = Color.Transparent,
-                    cursorColor = scheme.primary,
-                    focusedTextColor = scheme.onSurface,
-                    unfocusedTextColor = scheme.onSurface,
-                    focusedPlaceholderColor = scheme.onSurfaceVariant,
-                    unfocusedPlaceholderColor = scheme.onSurfaceVariant,
-                    focusedLeadingIconColor = scheme.onSurfaceVariant,
-                    unfocusedLeadingIconColor = scheme.onSurfaceVariant,
-                    focusedTrailingIconColor = scheme.onSurfaceVariant,
-                    unfocusedTrailingIconColor = scheme.onSurfaceVariant,
-                ),
-            )
-        }
-        AnimatedContent(
-            targetState = phase,
-            transitionSpec = {
-                fadeIn(tween(durationMillis = 220)) togetherWith fadeOut(tween(durationMillis = 140))
-            },
-            modifier = Modifier.fillMaxSize(),
-            label = "searchPhase",
-        ) { targetPhase ->
-            when (targetPhase) {
-                PHASE_PROMPT -> EmptyState(
-                    icon = CalendarIcons.Search,
-                    title = stringResource(R.string.search_prompt),
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-
-                PHASE_EMPTY -> EmptyState(
-                    icon = CalendarIcons.Search,
-                    title = stringResource(R.string.search_empty),
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "search-count") {
-                        Text(
-                            text = stringResource(R.string.search_result_count, state.results.size),
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                        )
-                    }
-                    items(items = state.results, key = { it.id }) { event ->
-                        EventCard(
-                            event = event,
-                            startAt = event.startAt,
-                            endAt = event.endAt,
-                            onClick = { onOpenResult(event) },
-                            showDate = true,
-                            modifier = Modifier.animateItem(),
-                        )
+                        items(items = state.results, key = { it.id }) { event ->
+                            EventCard(
+                                event = event,
+                                startAt = event.startAt,
+                                endAt = event.endAt,
+                                onClick = { onOpenResult(event) },
+                                showDate = true,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }

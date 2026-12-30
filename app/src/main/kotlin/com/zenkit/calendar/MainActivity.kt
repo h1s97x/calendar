@@ -42,6 +42,7 @@ import com.zenkit.calendar.ui.SettingsDialog
 import com.zenkit.calendar.ui.TodoScreen
 import com.zenkit.calendar.ui.editorEnter
 import com.zenkit.calendar.ui.editorExit
+import com.zenkit.calendar.ui.rememberResponsiveLayout
 import com.zenkit.calendar.ui.searchEnter
 import com.zenkit.calendar.ui.searchExit
 import com.zenkit.calendar.ui.viewSwitchTransition
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CalendarTheme(darkTheme = isSystemInDarkTheme()) {
                 val state by viewModel.uiState.collectAsState()
+                val responsiveLayout = rememberResponsiveLayout()
                 val context = LocalContext.current
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
@@ -237,6 +239,7 @@ class MainActivity : ComponentActivity() {
                             BottomTabBar(
                                 selected = state.bottomTab,
                                 onSelect = viewModel::selectBottomTab,
+                                maxWidthDp = responsiveLayout.tabBarMaxWidthDp,
                             )
                         }
 
