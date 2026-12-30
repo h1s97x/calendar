@@ -97,6 +97,9 @@
     <string name="copy_target_date_label">目标日期</string>
     <string name="batch_copy_dialog_title">批量复制日程</string>
     <string name="batch_copy_dialog_message">将选中的 %1$d 条日程复制到以下日期（原日程不会修改）</string>
+    <string name="batch_delete_dialog_title">删除选中日程</string>
+    <string name="batch_delete_dialog_message">确定要删除选中的 %1$d 条日程吗？重复日程仅删除所选的那几次，此操作无法撤销。</string>
+    <string name="batch_delete_confirm">删除</string>
     <string name="event_repeat_edit_hint">保存或删除重复日程时可选择仅此次、此次及以后或整个系列</string>
     <string name="scope_dialog_title_save">保存重复日程</string>
     <string name="scope_dialog_title_delete">删除重复日程</string>

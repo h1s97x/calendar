@@ -1298,6 +1298,41 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `deleteEvents removes single events and excludes selected recurring occurrences`() {
+        val f = fix()
+        val start = millisAt(LocalDate.of(2026, 12, 30), 9)
+        val end = millisAt(LocalDate.of(2026, 12, 30), 10)
+        val single = CalendarEvent(id = 1L, title = "单次", startAt = start, endAt = end, reminders = listOf(0))
+        val recurring = CalendarEvent(
+            id = 2L,
+            title = "站会",
+            startAt = start,
+            endAt = end,
+            reminders = listOf(0),
+            recurrence = RecurrenceRule.DAILY,
+        )
+        f.eventRepository.byId[1L] = single
+        f.eventRepository.byId[2L] = recurring
+        f.vm.deleteEvents(
+            listOf(
+                EventOccurrence(single, start, end, 0),
+                EventOccurrence(recurring, start, end, 0),
+                EventOccurrence(recurring, start + 86_400_000L, end + 86_400_000L, 1),
+            ),
+        )
+        assertEquals(listOf(1L), f.eventRepository.deleted)
+        assertEquals(listOf(1L), f.reminderScheduler.cancelledEventIds)
+        val updated = f.eventRepository.saved.single()
+        assertEquals(2L, updated.id)
+        assertEquals(
+            setOf(LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 31)),
+            updated.excludedDates,
+        )
+        assertEquals(listOf(2L), f.reminderScheduler.scheduledEvents.map { it.id })
+        assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
     fun `settings open close message week start and holiday import`() {
         val f = fix()
         f.vm.openSettings()

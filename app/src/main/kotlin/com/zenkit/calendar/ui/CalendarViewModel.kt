@@ -15,6 +15,7 @@ import com.zenkit.calendar.domain.calendar.WeekStart
 import com.zenkit.calendar.domain.calendar.YearGrid
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventBatchDelete
 import com.zenkit.calendar.domain.event.EventCategory
 import com.zenkit.calendar.domain.event.EventConflict
 import com.zenkit.calendar.domain.event.EventCopier
@@ -609,6 +610,23 @@ class CalendarViewModel(
             reminderScheduler.schedule(copy.copy(id = savedId))
             editor.value = null
             selectDate(targetDate)
+            onWidgetsRefresh()
+        }
+    }
+
+    /** 批量删除选中的日程发生项：单次日程整条删除，重复日程仅排除所选的每一次发生。 */
+    fun deleteEvents(occurrences: List<EventOccurrence>) {
+        if (occurrences.isEmpty()) return
+        val plan = EventBatchDelete.plan(occurrences, zone)
+        viewModelScope.launch {
+            for (id in plan.eventIdsToDelete) {
+                eventRepository.delete(id)
+                reminderScheduler.cancel(id)
+            }
+            for (updated in plan.eventsToUpdate) {
+                eventRepository.save(updated)
+                reminderScheduler.schedule(updated)
+            }
             onWidgetsRefresh()
         }
     }

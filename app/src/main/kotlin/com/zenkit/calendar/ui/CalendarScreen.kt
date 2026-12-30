@@ -104,6 +104,7 @@ fun CalendarScreen(
     onNewEvent: () -> Unit,
     onEditEvent: (EventOccurrence) -> Unit,
     onCopyEvents: (List<EventOccurrence>, LocalDate) -> Unit,
+    onDeleteEvents: (List<EventOccurrence>) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val holder = remember { ViewSnapshots() }
@@ -146,8 +147,10 @@ fun CalendarScreen(
 
     var selectedOccurrences by remember { mutableStateOf<Map<String, EventOccurrence>>(emptyMap()) }
     var copyTargetDate by remember { mutableStateOf<LocalDate?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     LaunchedEffect(state.viewMode, state.selectedDate, state.weekStart) {
         selectedOccurrences = emptyMap()
+        showDeleteConfirm = false
     }
     val selectionState = EventSelectionState(
         active = selectedOccurrences.isNotEmpty(),
@@ -270,6 +273,7 @@ fun CalendarScreen(
                             visibleOccurrences.associateBy { it.selectionKey() }
                     },
                     onCopy = { copyTargetDate = state.today },
+                    onDelete = { showDeleteConfirm = true },
                     onCancel = { selectedOccurrences = emptyMap() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -302,6 +306,21 @@ fun CalendarScreen(
                     onDismiss = { copyTargetDate = null },
                 )
             }
+            if (showDeleteConfirm) {
+                BatchDeleteDialog(
+                    message = stringResource(
+                        R.string.batch_delete_dialog_message,
+                        selectedOccurrences.size,
+                    ),
+                    onConfirm = {
+                        val selected = selectedOccurrences.values.toList()
+                        showDeleteConfirm = false
+                        selectedOccurrences = emptyMap()
+                        if (selected.isNotEmpty()) onDeleteEvents(selected)
+                    },
+                    onDismiss = { showDeleteConfirm = false },
+                )
+            }
         }
     }
 }
@@ -311,6 +330,7 @@ private fun SelectionBar(
     count: Int,
     onSelectAll: () -> Unit,
     onCopy: () -> Unit,
+    onDelete: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -345,6 +365,10 @@ private fun SelectionBar(
             PillButton(
                 text = stringResource(R.string.action_copy),
                 onClick = onCopy,
+            )
+            ChipButton(
+                text = stringResource(R.string.action_delete),
+                onClick = onDelete,
             )
             TextButton(onClick = onCancel) {
                 Text(

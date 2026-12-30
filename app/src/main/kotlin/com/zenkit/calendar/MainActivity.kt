@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 viewModel.copyEventsTo(occurrences, targetDate)
                                             },
+                                            onDeleteEvents = viewModel::deleteEvents,
                                         )
 
                                         BottomTab.TODO -> TodoScreen(
