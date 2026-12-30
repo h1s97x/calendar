@@ -205,11 +205,17 @@
     <string name="delete_dialog_todo_unnamed">该待办</string>
 
     <!-- 搜索 -->
-    <string name="search_title">搜索日程</string>
-    <string name="search_hint">搜索标题、备注或地点</string>
-    <string name="search_prompt">输入关键字搜索日程（标题、备注、地点）</string>
-    <string name="search_empty">没有找到匹配的日程</string>
-    <string name="search_result_count">共 %1$d 条结果</string>
+    <string name="search_title">搜索日程与待办</string>
+    <string name="search_hint">搜索日程与待办</string>
+    <string name="search_prompt">输入关键字搜索日程与待办（标题、备注、地点）</string>
+    <string name="search_empty">没有找到匹配的日程或待办</string>
+    <string name="search_result_summary">共 %1$d 条结果（日程 %2$d · 待办 %3$d）</string>
+    <string name="search_section_events">日程</string>
+    <string name="search_section_todos">待办</string>
+    <string name="search_todo_meta">待办 · %1$s</string>
+    <string name="search_create_hint">可以「%1$s」为标题新建日程或待办</string>
+    <string name="search_create_event">新建日程</string>
+    <string name="search_create_todo">新建待办</string>
 
     <!-- 输入校验 -->
     <string name="error_title_blank">请输入日程标题</string>
@@ -235,7 +241,7 @@
 
     <!-- 无障碍 -->
     <string name="cd_event_dot">有日程</string>
-    <string name="cd_search">搜索日程</string>
+    <string name="cd_search">搜索日程与待办</string>
     <string name="cd_today">回到今天</string>
     <string name="cd_previous">上一页</string>
     <string name="cd_next">下一页</string>

@@ -19,6 +19,9 @@ class RoomTodoRepository(
     override fun observeAll(): Flow<List<Todo>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
 
+    override fun observeSearch(pattern: String): Flow<List<Todo>> =
+        dao.observeSearch(pattern).map { list -> list.map { it.toDomain() } }
+
     override suspend fun all(): List<Todo> = dao.all().map { it.toDomain() }
 
     override suspend fun findById(id: Long): Todo? = dao.findById(id)?.toDomain()

@@ -288,9 +288,13 @@ class MainActivity : ComponentActivity() {
                             if (search != null) {
                                 SearchScreen(
                                     state = search,
+                                    today = state.today,
                                     onClose = viewModel::closeSearch,
                                     onQueryChange = viewModel::updateSearchQuery,
                                     onOpenResult = viewModel::openSearchResult,
+                                    onOpenTodoResult = viewModel::openSearchTodoResult,
+                                    onCreateEvent = viewModel::createEventFromSearch,
+                                    onCreateTodo = viewModel::createTodoFromSearch,
                                 )
                             }
                         }

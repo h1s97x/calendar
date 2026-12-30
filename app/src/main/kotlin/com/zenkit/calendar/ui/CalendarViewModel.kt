@@ -250,8 +250,20 @@ class CalendarViewModel(
                     !SearchQuery.isActive(query) -> flowOf(
                         SearchUiState(open = true, query = query, searched = false),
                     )
-                    else -> eventRepository.observeSearch(SearchQuery.likePattern(query)).map { results ->
-                        SearchUiState(open = true, query = query, results = results, searched = true)
+                    else -> {
+                        val pattern = SearchQuery.likePattern(query)
+                        combine(
+                            eventRepository.observeSearch(pattern),
+                            todoRepository.observeSearch(pattern),
+                        ) { events, todos ->
+                            SearchUiState(
+                                open = true,
+                                query = query,
+                                results = events,
+                                todoResults = todos,
+                                searched = true,
+                            )
+                        }
                     }
                 }
             }
@@ -415,6 +427,25 @@ class CalendarViewModel(
 
     fun openSearchResult(event: CalendarEvent) {
         editor.value = EditorState.forEvent(event)
+    }
+
+    fun openSearchTodoResult(todo: Todo) {
+        editor.value = EditorState.forTodo(todo)
+    }
+
+    /** 以当前搜索关键字预填标题，从搜索结果直接新建日程（默认落在所选日期的默认时段）。 */
+    fun createEventFromSearch() {
+        val title = searchQuery.value.trim().take(EventValidator.MAX_TITLE_LENGTH)
+        if (title.isEmpty()) return
+        val startAt = EventTime.defaultStartMillis(selectedDate.value, now(), zone)
+        editor.value = EditorState.forNewEvent(startAt, startAt + EventTime.ONE_HOUR_MILLIS).copy(title = title)
+    }
+
+    /** 以当前搜索关键字预填标题，从搜索结果直接新建待办（截止今天）。 */
+    fun createTodoFromSearch() {
+        val title = searchQuery.value.trim().take(TodoValidator.MAX_TITLE_LENGTH)
+        if (title.isEmpty()) return
+        editor.value = EditorState.forNewTodo(dueDate = todayFlow.value).copy(title = title)
     }
 
     // ---------- 编辑页 ----------

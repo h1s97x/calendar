@@ -152,11 +152,18 @@ class CalendarViewModelTest {
 
     private class FakeTodoRepository(initial: List<Todo> = emptyList()) : TodoRepository {
         val flow = MutableStateFlow(initial)
+        val searchFlow = MutableStateFlow<List<Todo>>(emptyList())
+        val searchPatterns = mutableListOf<String>()
         val saved = mutableListOf<Todo>()
         val deleted = mutableListOf<Long>()
         private var nextId = 500L
 
         override fun observeAll(): Flow<List<Todo>> = flow
+
+        override fun observeSearch(pattern: String): Flow<List<Todo>> {
+            searchPatterns += pattern
+            return searchFlow
+        }
 
         override suspend fun all(): List<Todo> = flow.value
 
@@ -481,6 +488,7 @@ class CalendarViewModelTest {
         f.vm.updateSearchQuery("   ")
         assertFalse(f.vm.uiState.value.search.searched)
         assertTrue(f.eventRepository.searchPatterns.isEmpty())
+        assertTrue(f.todoRepository.searchPatterns.isEmpty())
 
         f.vm.updateSearchQuery("meeting")
         assertEquals(listOf(SearchQuery.likePattern("meeting")), f.eventRepository.searchPatterns)
@@ -498,6 +506,46 @@ class CalendarViewModelTest {
         assertFalse(f.vm.uiState.value.search.open)
         assertEquals("", f.vm.uiState.value.search.query)
         assertTrue(f.vm.uiState.value.search.results.isEmpty())
+        assertTrue(f.vm.uiState.value.search.todoResults.isEmpty())
+    }
+
+    @Test
+    fun `search covers todos and quick creates event or todo from query`() {
+        val f = fix()
+        val todo = Todo(id = 9L, title = "买牛奶", note = "低脂", dueDate = today)
+        f.vm.openSearch()
+        f.vm.createEventFromSearch()
+        f.vm.createTodoFromSearch()
+        assertNull(f.vm.uiState.value.editor)
+
+        f.vm.updateSearchQuery("  牛奶  ")
+        assertEquals(listOf(SearchQuery.likePattern("  牛奶  ")), f.todoRepository.searchPatterns)
+        f.todoRepository.searchFlow.value = listOf(todo)
+        val active = f.vm.uiState.value.search
+        assertTrue(active.searched)
+        assertTrue(active.results.isEmpty())
+        assertEquals(listOf(todo), active.todoResults)
+
+        f.vm.openSearchTodoResult(todo)
+        assertEquals(EditorState.forTodo(todo), f.vm.uiState.value.editor)
+        f.vm.closeEditor()
+
+        f.vm.createEventFromSearch()
+        val eventEditor = f.vm.uiState.value.editor
+        assertNotNull(eventEditor)
+        assertTrue(eventEditor.isEvent)
+        assertFalse(eventEditor.isEditing)
+        assertEquals("牛奶", eventEditor.title)
+        assertEquals(millisAt(today, 11), eventEditor.startAt)
+        f.vm.closeEditor()
+
+        f.vm.createTodoFromSearch()
+        val todoEditor = f.vm.uiState.value.editor
+        assertNotNull(todoEditor)
+        assertEquals(EditorKind.TODO, todoEditor.kind)
+        assertFalse(todoEditor.isEditing)
+        assertEquals("牛奶", todoEditor.title)
+        assertEquals(today, todoEditor.dueDate)
     }
 
     @Test

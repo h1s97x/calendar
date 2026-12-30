@@ -211,6 +211,7 @@ data class SearchUiState(
     val open: Boolean = false,
     val query: String = "",
     val results: List<CalendarEvent> = emptyList(),
+    val todoResults: List<Todo> = emptyList(),
     val searched: Boolean = false,
 )
 
