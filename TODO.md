@@ -10,7 +10,7 @@
 - [x] 权限引导：设置页新增「提醒与通知」区块，展示通知权限与精确闹钟状态，提供「允许通知」「通知设置」「允许精确闹钟」入口并在回到前台后刷新；`canPostNotifications` 增加系统通知总开关检查；`AlarmReminderScheduler` 复用 `ReminderPermissions`
 - [x] TODO 小缺口核查：`TODO.md` 后续候选仅 2028 年节假日（官方未公布，不可编造）与 CalDAV（与纯离线定位冲突），主代码无 TODO/FIXME 注释；本轮补齐了通知总开关检查与「此次及以后」排除日期继承两个小缺口
 - [x] 单测：新增 `ReminderSnoozeTest`（3）、ViewModel 议程与例外继承用例（3），补充 `EventTimeTest`（1）、`RecurrenceEditsTest`（1）、`ViewModeAfterJumpTest`（1），共新增 7 个
-- 本轮收尾：`:app:testDebugUnitTest` 共 222 个单测（27 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 12,065,497 字节（约 11.5 MB），`:app:ktlintCheck` 通过
+- 本轮收尾：`:app:testDebugUnitTest` 共 222 个单测（27 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 11,593,041 字节（约 11.1 MB），`:app:ktlintCheck` 通过
 - 说明：本轮未开模拟器 / 真机，议程视图交互、通知稍后提醒与多提醒通知堆叠、权限 / 精确闹钟引导跳转、重复例外弹窗均仅通过编译、ktlint、纯逻辑与 ViewModel 单测验证，见下方未验清单与 `docs/acceptance.md` 第 10 节
 
 ## 已完成（2026-12-30 · 日程复制与自定义提醒）
