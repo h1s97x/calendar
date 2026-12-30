@@ -3,6 +3,7 @@ package com.zenkit.calendar
 import android.Manifest
 import android.content.ContentResolver
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.reminder.CalendarNotifications
+import com.zenkit.calendar.reminder.ReminderPermissions
 import com.zenkit.calendar.ui.BottomTab
 import com.zenkit.calendar.ui.BottomTabBar
 import com.zenkit.calendar.ui.CalendarScreen
@@ -82,6 +85,9 @@ class MainActivity : ComponentActivity() {
         CalendarViewModel.Factory(application as CalendarApplication)
     }
 
+    /** 每次回到前台自增，驱动界面重新检查通知与精确闹钟权限状态。 */
+    private var permissionTick by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -94,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
-                ) { }
+                ) { permissionTick++ }
                 val holidayPicker = rememberLauncherForActivityResult(
                     ActivityResultContracts.OpenDocument(),
                 ) { uri ->
@@ -185,12 +191,35 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val openSystemSettings: (Intent) -> Unit = { intent ->
+                    val activity = this@MainActivity
+                    runCatching { activity.startActivity(intent) }
+                        .onFailure {
+                            runCatching {
+                                activity.startActivity(ReminderPermissions.appDetailsIntent(activity))
+                            }
+                        }
+                }
                 val requestNotificationPermission = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !CalendarNotifications.canPostNotifications(this)
-                    ) {
-                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    val activity = this@MainActivity
+                    if (!CalendarNotifications.canPostNotifications(activity)) {
+                        val canAskRuntime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED
+                        if (canAskRuntime) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            openSystemSettings(ReminderPermissions.notificationSettingsIntent(activity))
+                        }
                     }
+                }
+                val permissionVersion = permissionTick
+                val settingsOpen = state.settingsOpen
+                val notificationsAllowed = remember(permissionVersion, settingsOpen) {
+                    CalendarNotifications.canPostNotifications(this@MainActivity)
+                }
+                val exactAlarmsAllowed = remember(permissionVersion, settingsOpen) {
+                    ReminderPermissions.canScheduleExactAlarms(this@MainActivity)
                 }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -307,7 +336,20 @@ class MainActivity : ComponentActivity() {
                             SettingsDialog(
                                 weekStart = state.weekStartDay,
                                 message = state.settingsMessage,
+                                notificationsAllowed = notificationsAllowed,
+                                exactAlarmsAllowed = exactAlarmsAllowed,
                                 onSelectWeekStart = viewModel::setWeekStart,
+                                onRequestNotificationPermission = requestNotificationPermission,
+                                onOpenNotificationSettings = {
+                                    openSystemSettings(
+                                        ReminderPermissions.notificationSettingsIntent(this@MainActivity),
+                                    )
+                                },
+                                onOpenExactAlarmSettings = {
+                                    openSystemSettings(
+                                        ReminderPermissions.exactAlarmSettingsIntent(this@MainActivity),
+                                    )
+                                },
                                 onImportHoliday = {
                                     holidayPicker.launch(
                                         arrayOf("application/json", "text/plain", "application/octet-stream"),
@@ -342,6 +384,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        permissionTick++
         viewModel.refreshToday()
     }
 
