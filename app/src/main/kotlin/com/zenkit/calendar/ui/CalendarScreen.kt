@@ -20,14 +20,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +102,7 @@ fun CalendarScreen(
     onOpenSettings: () -> Unit,
     onNewEvent: () -> Unit,
     onEditEvent: (EventOccurrence) -> Unit,
+    onCopyEvents: (List<EventOccurrence>, LocalDate) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val holder = remember { ViewSnapshots() }
@@ -133,95 +139,209 @@ fun CalendarScreen(
     val weekDaysNow = if (state.weekDays.isNotEmpty()) state.weekDays else holder.lastWeekDays
     val weekAgendaNow = if (state.weekDays.isNotEmpty()) state.weekAgenda else holder.lastWeekAgenda
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scheme.background),
-    ) {
-        Column(
+    var selectedOccurrences by remember { mutableStateOf<Map<String, EventOccurrence>>(emptyMap()) }
+    var copyTargetDate by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(state.viewMode, state.selectedDate, state.weekStart) {
+        selectedOccurrences = emptyMap()
+    }
+    val selectionState = EventSelectionState(
+        active = selectedOccurrences.isNotEmpty(),
+        selectedKeys = selectedOccurrences.keys,
+        onLongPress = { occurrence ->
+            selectedOccurrences = selectedOccurrences + (occurrence.selectionKey() to occurrence)
+        },
+        onToggle = { occurrence ->
+            val key = occurrence.selectionKey()
+            selectedOccurrences = if (key in selectedOccurrences) {
+                selectedOccurrences - key
+            } else {
+                selectedOccurrences + (key to occurrence)
+            }
+        },
+    )
+    val visibleOccurrences = when (state.viewMode) {
+        CalendarViewMode.MONTH -> state.selectedDayOccurrences
+        CalendarViewMode.WEEK -> weekAgendaNow.flatMap { it.occurrences }
+        CalendarViewMode.DAY -> state.allDayOccurrences + state.timelineHours.flatMap { it.occurrences }
+        CalendarViewMode.YEAR -> emptyList()
+    }
+
+    CompositionLocalProvider(LocalEventSelection provides selectionState) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                .background(scheme.background),
         ) {
-            CalendarHeader(
-                onOpenSearch = onOpenSearch,
-                onToday = onToday,
-                onOpenSettings = onOpenSettings,
-            )
-            ViewSwitcherRow(
-                state = state,
-                onSetViewMode = onSetViewMode,
-                onJumpToDate = onJumpToDate,
+            Column(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 10.dp),
-            )
-            NavRow(
-                state = state,
-                onPrevious = onPrevious,
-                onNext = onNext,
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 4.dp),
-            )
-            AnimatedContent(
-                targetState = state.viewMode,
-                transitionSpec = { viewSwitchTransition() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(top = 4.dp),
-                label = "calendarView",
-            ) { mode ->
-                when (mode) {
-                    CalendarViewMode.MONTH -> MonthContent(
-                        state = state,
-                        holder = holder,
-                        forward = monthForward,
-                        responsive = responsive,
-                        onSelectDate = onSelectDate,
-                        onEditEvent = onEditEvent,
-                    )
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+            ) {
+                CalendarHeader(
+                    onOpenSearch = onOpenSearch,
+                    onToday = onToday,
+                    onOpenSettings = onOpenSettings,
+                )
+                ViewSwitcherRow(
+                    state = state,
+                    onSetViewMode = onSetViewMode,
+                    onJumpToDate = onJumpToDate,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 10.dp),
+                )
+                NavRow(
+                    state = state,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 4.dp),
+                )
+                AnimatedContent(
+                    targetState = state.viewMode,
+                    transitionSpec = { viewSwitchTransition() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(top = 4.dp),
+                    label = "calendarView",
+                ) { mode ->
+                    when (mode) {
+                        CalendarViewMode.MONTH -> MonthContent(
+                            state = state,
+                            holder = holder,
+                            forward = monthForward,
+                            responsive = responsive,
+                            onSelectDate = onSelectDate,
+                            onEditEvent = onEditEvent,
+                        )
 
-                    CalendarViewMode.WEEK -> WeekContent(
-                        weekStart = weekStartNow,
-                        weekDays = weekDaysNow,
-                        weekAgenda = weekAgendaNow,
-                        selectedDate = state.selectedDate,
-                        holder = holder,
-                        forward = weekForward,
-                        responsive = responsive,
-                        onSelectDate = onSelectDate,
-                        onEditEvent = onEditEvent,
-                    )
+                        CalendarViewMode.WEEK -> WeekContent(
+                            weekStart = weekStartNow,
+                            weekDays = weekDaysNow,
+                            weekAgenda = weekAgendaNow,
+                            selectedDate = state.selectedDate,
+                            holder = holder,
+                            forward = weekForward,
+                            responsive = responsive,
+                            onSelectDate = onSelectDate,
+                            onEditEvent = onEditEvent,
+                        )
 
-                    CalendarViewMode.DAY -> DayContent(
-                        state = state,
-                        weekDays = weekDaysNow,
-                        holder = holder,
-                        responsive = responsive,
-                        onSelectDate = onSelectDate,
-                        onEditEvent = onEditEvent,
-                    )
+                        CalendarViewMode.DAY -> DayContent(
+                            state = state,
+                            weekDays = weekDaysNow,
+                            holder = holder,
+                            responsive = responsive,
+                            onSelectDate = onSelectDate,
+                            onEditEvent = onEditEvent,
+                        )
 
-                    CalendarViewMode.YEAR -> YearContent(
-                        year = state.visibleMonth.year,
-                        state = state,
-                        holder = holder,
-                        forward = yearForward,
-                        responsive = responsive,
-                        onSelectMonth = onSelectMonth,
-                        onJumpToDate = onJumpToDate,
-                    )
+                        CalendarViewMode.YEAR -> YearContent(
+                            year = state.visibleMonth.year,
+                            state = state,
+                            holder = holder,
+                            forward = yearForward,
+                            responsive = responsive,
+                            onSelectMonth = onSelectMonth,
+                            onJumpToDate = onJumpToDate,
+                        )
+                    }
                 }
             }
+            if (selectedOccurrences.isNotEmpty()) {
+                SelectionBar(
+                    count = selectedOccurrences.size,
+                    onSelectAll = {
+                        selectedOccurrences = selectedOccurrences +
+                            visibleOccurrences.associateBy { it.selectionKey() }
+                    },
+                    onCopy = { copyTargetDate = state.today },
+                    onCancel = { selectedOccurrences = emptyMap() },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .widthIn(max = 480.dp),
+                )
+            } else {
+                NewFab(
+                    onClick = onNewEvent,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 16.dp),
+                )
+            }
+            val target = copyTargetDate
+            if (target != null) {
+                CopyDateDialog(
+                    title = stringResource(R.string.batch_copy_dialog_title),
+                    message = stringResource(R.string.batch_copy_dialog_message, selectedOccurrences.size),
+                    targetDate = target,
+                    today = state.today,
+                    onPickDate = { copyTargetDate = it },
+                    onConfirm = {
+                        val chosen = copyTargetDate
+                        val selected = selectedOccurrences.values.toList()
+                        copyTargetDate = null
+                        selectedOccurrences = emptyMap()
+                        if (chosen != null && selected.isNotEmpty()) onCopyEvents(selected, chosen)
+                    },
+                    onDismiss = { copyTargetDate = null },
+                )
+            }
         }
-        NewFab(
-            onClick = onNewEvent,
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onSelectAll: () -> Unit,
+    onCopy: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = CalendarShapes.Card,
+        color = scheme.surface,
+        shadowElevation = 8.dp,
+    ) {
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 16.dp),
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.batch_copy_selected_count, count),
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ChipButton(
+                text = stringResource(R.string.batch_copy_select_all),
+                onClick = onSelectAll,
+            )
+            PillButton(
+                text = stringResource(R.string.action_copy),
+                onClick = onCopy,
+            )
+            TextButton(onClick = onCancel) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    fontSize = 14.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

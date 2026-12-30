@@ -11,6 +11,9 @@
     <string name="action_jump">跳转</string>
     <string name="action_search">搜索</string>
     <string name="action_new_event">新建</string>
+    <string name="action_copy">复制</string>
+    <string name="batch_copy_select_all">全选</string>
+    <string name="batch_copy_selected_count">已选 %1$d 项</string>
 
     <!-- 底部导航与视图切换 -->
     <string name="tab_calendar">日历</string>
@@ -81,6 +84,13 @@
     <string name="event_location_label">地点</string>
     <string name="event_location_hint">添加地点（可选）</string>
     <string name="event_delete">删除日程</string>
+    <string name="event_copy">复制日程</string>
+    <string name="event_copy_dialog_title">复制日程</string>
+    <string name="event_copy_dialog_message">选择复制到的日期（原日程不会修改）</string>
+    <string name="event_copy_confirm">复制到 %1$s</string>
+    <string name="copy_target_date_label">目标日期</string>
+    <string name="batch_copy_dialog_title">批量复制日程</string>
+    <string name="batch_copy_dialog_message">将选中的 %1$d 条日程复制到以下日期（原日程不会修改）</string>
     <string name="event_repeat_edit_hint">保存或删除重复日程时可选择仅此次、此后所有或全部日程</string>
     <string name="scope_dialog_title_save">保存重复日程</string>
     <string name="scope_dialog_title_delete">删除重复日程</string>
@@ -211,6 +221,7 @@
     <string name="cd_clear_query">清空搜索内容</string>
     <string name="cd_today_mark">今天</string>
     <string name="cd_select_date">选择 %1$d月%2$d日</string>
+    <string name="cd_select_event">选择日程</string>
     <string name="cd_open_month">查看 %1$d月</string>
 
     <!-- 待办统计 -->

@@ -1,5 +1,6 @@
 package com.zenkit.calendar.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,18 +16,38 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.CalendarEvent
+import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventText
 import com.zenkit.calendar.domain.event.EventTime
+
+internal fun EventOccurrence.selectionKey(): String = "${event.id}-$startAt"
+
+internal class EventSelectionState(
+    val active: Boolean,
+    val selectedKeys: Set<String>,
+    val onLongPress: (EventOccurrence) -> Unit,
+    val onToggle: (EventOccurrence) -> Unit,
+) {
+    fun isSelected(occurrence: EventOccurrence): Boolean =
+        active && occurrence.selectionKey() in selectedKeys
+}
+
+/** 批量复制时的多选状态；搜索页等其它界面不提供，事件卡片保持普通点击编辑行为。 */
+internal val LocalEventSelection = compositionLocalOf<EventSelectionState?> { null }
 
 /**
  * 日程卡片：月视图当日列表、周议程、日时间轴、搜索结果共用。
@@ -44,15 +65,29 @@ internal fun EventCard(
     val scheme = MaterialTheme.colorScheme
     val accent = eventAccent(event.colorArgb)
     val metaColor = scheme.onSurfaceVariant
+    val selection = LocalEventSelection.current
+    val occurrence = remember(event, startAt, endAt) { EventOccurrence(event, startAt, endAt, 0) }
+    val selectable = selection != null
+    val selected = selection?.isSelected(occurrence) == true
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .tappable(
-                onClick = onClick,
+                onClick = {
+                    if (selection != null && selection.active) {
+                        selection.onToggle(occurrence)
+                    } else {
+                        onClick()
+                    }
+                },
                 shape = CalendarShapes.CardSmall,
-                backgroundColor = scheme.surface,
+                backgroundColor = if (selected) scheme.primaryContainer else scheme.surface,
                 pressedScale = 0.98f,
+                onLongClick = selection?.let { { it.onLongPress(occurrence) } },
+                onLongClickLabel = if (selectable) stringResource(R.string.cd_select_event) else null,
+                border = if (selected) BorderStroke(1.5.dp, scheme.primary) else null,
+                selected = if (selection != null && selection.active) selected else null,
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,

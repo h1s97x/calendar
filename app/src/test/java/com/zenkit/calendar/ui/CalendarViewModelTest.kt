@@ -660,6 +660,103 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `copyEditorEventTo preserves timing reminders and metadata but drops recurrence`() {
+        val f = fix()
+        val original = recurringEvent().copy(
+            title = " 站会 ",
+            location = "会议室",
+            reminders = listOf(0, 10),
+            excludedDates = setOf(LocalDate.of(2026, 12, 29)),
+        )
+        f.openOccurrence(original, LocalDate.of(2026, 12, 29), 1)
+        val target = LocalDate.of(2027, 1, 5)
+        f.vm.copyEditorEventTo(target)
+
+        val saved = f.eventRepository.saved.single()
+        assertEquals(0L, saved.id)
+        assertEquals("站会", saved.title)
+        assertEquals(millisAt(target, 9), saved.startAt)
+        assertEquals(millisAt(target, 10), saved.endAt)
+        assertEquals(listOf(0, 10), saved.reminders)
+        assertEquals("会议室", saved.location)
+        assertNull(saved.recurrence)
+        assertTrue(saved.excludedDates.isEmpty())
+
+        val scheduled = f.reminderScheduler.scheduledEvents.single()
+        assertEquals(100L, scheduled.id)
+        assertEquals(saved.startAt, scheduled.startAt)
+        assertNull(f.vm.uiState.value.editor)
+        assertEquals(target, f.vm.uiState.value.selectedDate)
+        assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `copyEditorEventTo rejects invalid draft without saving`() {
+        val f = fix()
+        f.vm.newEvent()
+        f.vm.updateEditor { it.copy(title = "   ") }
+        f.vm.copyEditorEventTo(today.plusDays(1))
+
+        assertTrue(EditorFieldError.TITLE_BLANK in f.vm.uiState.value.editor!!.errors)
+        assertTrue(f.eventRepository.saved.isEmpty())
+        assertEquals(0, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `copyEventsTo copies unique occurrences to target date and schedules reminders`() {
+        val f = fix()
+        val first = CalendarEvent(
+            id = 1L,
+            title = "甲",
+            startAt = millisAt(today, 9),
+            endAt = millisAt(today, 10),
+            reminders = listOf(30),
+        )
+        val recurring = CalendarEvent(
+            id = 2L,
+            title = "乙",
+            startAt = millisAt(today, 14),
+            endAt = millisAt(today, 15),
+            recurrence = RecurrenceRule.WEEKLY,
+            excludedDates = setOf(today.minusDays(1)),
+        )
+        val target = LocalDate.of(2027, 1, 3)
+        f.vm.copyEventsTo(
+            listOf(
+                EventOccurrence(first, first.startAt, first.endAt, 0),
+                EventOccurrence(first, first.startAt, first.endAt, 0),
+                EventOccurrence(recurring, recurring.startAt, recurring.endAt, 0),
+            ),
+            target,
+        )
+
+        assertEquals(2, f.eventRepository.saved.size)
+        val copyFirst = f.eventRepository.saved[0]
+        assertEquals(0L, copyFirst.id)
+        assertEquals("甲", copyFirst.title)
+        assertEquals(millisAt(target, 9), copyFirst.startAt)
+        assertEquals(millisAt(target, 10), copyFirst.endAt)
+        assertEquals(listOf(30), copyFirst.reminders)
+        val copySecond = f.eventRepository.saved[1]
+        assertEquals("乙", copySecond.title)
+        assertEquals(millisAt(target, 14), copySecond.startAt)
+        assertNull(copySecond.recurrence)
+        assertTrue(copySecond.excludedDates.isEmpty())
+        assertEquals(listOf(100L, 101L), f.reminderScheduler.scheduledEvents.map { it.id })
+        assertEquals(target, f.vm.uiState.value.selectedDate)
+        assertEquals(1, f.widgetsRefreshCount)
+    }
+
+    @Test
+    fun `copyEventsTo ignores empty selection`() {
+        val f = fix()
+        f.vm.copyEventsTo(emptyList(), today.plusDays(1))
+        assertTrue(f.eventRepository.saved.isEmpty())
+        assertEquals(today, f.vm.uiState.value.selectedDate)
+        assertEquals(0, f.widgetsRefreshCount)
+    }
+
+    @Test
     fun `saveEditor persists todo keeping done state and schedules todo reminder`() {
         val existing = Todo(id = 7L, title = "旧待办", dueDate = today, done = true, doneAt = 1234L)
         val f = fix(initialTodos = listOf(existing))

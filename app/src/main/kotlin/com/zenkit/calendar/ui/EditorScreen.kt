@@ -36,7 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,6 +76,7 @@ fun EditorScreen(
     onClose: () -> Unit,
     onUpdate: ((EditorState) -> EditorState) -> Unit,
     onSave: () -> Unit,
+    onCopyEvent: (LocalDate) -> Unit,
     onSwitchKind: (EditorKind) -> Unit,
     onRequestDelete: () -> Unit,
     onCancelDelete: () -> Unit,
@@ -90,6 +94,8 @@ fun EditorScreen(
     val scheme = MaterialTheme.colorScheme
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val scrollState = rememberScrollState()
+    var copyDialogOpen by remember { mutableStateOf(false) }
+    var copyTargetDate by remember { mutableStateOf(today) }
     // 校验错误都位于表单上半部：保存失败时自动滚回顶部，避免用户在底部反复点保存却看不到原因。
     LaunchedEffect(state.errors) {
         if (state.errors.isNotEmpty()) scrollState.animateScrollTo(0)
@@ -218,6 +224,33 @@ fun EditorScreen(
                         )
                     }
 
+                    if (state.isEditing && state.isEvent) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                                .tappable(
+                                    onClick = {
+                                        copyTargetDate = today
+                                        copyDialogOpen = true
+                                    },
+                                    shape = CalendarShapes.CardSmall,
+                                    backgroundColor = scheme.primaryContainer,
+                                    pressedScale = 0.98f,
+                                )
+                                .padding(vertical = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.event_copy),
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = scheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+
                     if (state.isEditing) {
                         Box(
                             modifier = Modifier
@@ -301,6 +334,21 @@ fun EditorScreen(
                     )
                 }
             },
+        )
+    }
+
+    if (copyDialogOpen && state.isEvent) {
+        CopyDateDialog(
+            title = stringResource(R.string.event_copy_dialog_title),
+            message = stringResource(R.string.event_copy_dialog_message),
+            targetDate = copyTargetDate,
+            today = today,
+            onPickDate = { copyTargetDate = it },
+            onConfirm = {
+                copyDialogOpen = false
+                onCopyEvent(copyTargetDate)
+            },
+            onDismiss = { copyDialogOpen = false },
         )
     }
 

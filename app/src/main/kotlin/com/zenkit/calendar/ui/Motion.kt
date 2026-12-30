@@ -21,9 +21,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
@@ -63,6 +65,7 @@ internal object CalendarMotion {
  * [role] 默认按普通按钮朗读；可选单选/页签类控件传 [Role.RadioButton]/[Role.Tab]，
  * 并通过 [selected]（选中态）或 [toggle]（开关态）让读屏播报当前状态。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.tappable(
     onClick: () -> Unit,
@@ -72,6 +75,8 @@ internal fun Modifier.tappable(
     pressedScale: Float = 0.96f,
     haptic: HapticFeedbackType? = HapticFeedbackType.TextHandleMove,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     border: BorderStroke? = null,
     role: Role? = Role.Button,
     selected: Boolean? = null,
@@ -103,16 +108,39 @@ internal fun Modifier.tappable(
                 Modifier
             },
         )
-        .clickable(
-            interactionSource = interaction,
-            indication = ripple(),
-            enabled = enabled,
-            onClickLabel = onClickLabel,
-            role = role,
-        ) {
-            if (haptic != null) haptics.performHapticFeedback(haptic)
-            onClick()
-        }
+        .then(
+            if (onLongClick != null) {
+                Modifier.combinedClickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = role,
+                    onLongClickLabel = onLongClickLabel,
+                    onLongClick = {
+                        if (haptic != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        onLongClick()
+                    },
+                    onClick = {
+                        if (haptic != null) haptics.performHapticFeedback(haptic)
+                        onClick()
+                    },
+                )
+            } else {
+                Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    enabled = enabled,
+                    onClickLabel = onClickLabel,
+                    role = role,
+                ) {
+                    if (haptic != null) haptics.performHapticFeedback(haptic)
+                    onClick()
+                }
+            },
+        )
 }
 
 /** 视图模式切换：淡入 + 轻微放大，避免硬切。 */

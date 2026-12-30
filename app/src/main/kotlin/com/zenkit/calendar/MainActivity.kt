@@ -221,6 +221,12 @@ class MainActivity : ComponentActivity() {
                                             onOpenSettings = viewModel::openSettings,
                                             onNewEvent = viewModel::newEvent,
                                             onEditEvent = viewModel::editOccurrence,
+                                            onCopyEvents = { occurrences, targetDate ->
+                                                if (occurrences.any { it.event.reminders.isNotEmpty() }) {
+                                                    requestNotificationPermission()
+                                                }
+                                                viewModel.copyEventsTo(occurrences, targetDate)
+                                            },
                                         )
 
                                         BottomTab.TODO -> TodoScreen(
@@ -279,6 +285,12 @@ class MainActivity : ComponentActivity() {
                                             requestNotificationPermission()
                                         }
                                         viewModel.saveEditor()
+                                    },
+                                    onCopyEvent = { targetDate ->
+                                        if (editor.isEvent && editor.reminders.isNotEmpty()) {
+                                            requestNotificationPermission()
+                                        }
+                                        viewModel.copyEditorEventTo(targetDate)
                                     },
                                     onSwitchKind = viewModel::switchEditorKind,
                                     onRequestDelete = viewModel::requestDelete,

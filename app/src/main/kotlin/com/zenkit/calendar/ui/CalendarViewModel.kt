@@ -16,6 +16,7 @@ import com.zenkit.calendar.domain.calendar.YearGrid
 import com.zenkit.calendar.domain.calendar.YearMonthGrid
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventCategory
+import com.zenkit.calendar.domain.event.EventCopier
 import com.zenkit.calendar.domain.event.EventOccurrence
 import com.zenkit.calendar.domain.event.EventRepository
 import com.zenkit.calendar.domain.event.EventTime
@@ -486,6 +487,47 @@ class CalendarViewModel(
             return
         }
         viewModelScope.launch { commitSave(current) }
+    }
+
+    /** 将编辑页当前日程复制一份到 [targetDate]（保留时段与提醒、不继承重复规则），原日程不变。 */
+    fun copyEditorEventTo(targetDate: LocalDate) {
+        val current = editor.value ?: return
+        if (!current.isEvent) return
+        val errors = validateEditor(current)
+        if (errors.isNotEmpty()) {
+            editor.value = current.copy(errors = errors)
+            return
+        }
+        val draft = current.toEvent()
+        val copy = EventCopier.copyToDate(
+            source = draft,
+            sourceStartAt = current.startAt,
+            sourceEndAt = current.endAt,
+            targetDate = targetDate,
+            zone = zone,
+        )
+        viewModelScope.launch {
+            val savedId = eventRepository.save(copy)
+            reminderScheduler.schedule(copy.copy(id = savedId))
+            editor.value = null
+            selectDate(targetDate)
+            onWidgetsRefresh()
+        }
+    }
+
+    /** 批量复制选中的日程发生项到 [targetDate]：逐条保存并登记提醒，完成后定位到目标日期。 */
+    fun copyEventsTo(occurrences: List<EventOccurrence>, targetDate: LocalDate) {
+        if (occurrences.isEmpty()) return
+        val unique = occurrences.distinctBy { it.event.id to it.startAt }
+        val copies = EventCopier.copyAllToDate(unique, targetDate, zone)
+        viewModelScope.launch {
+            for (copy in copies) {
+                val savedId = eventRepository.save(copy)
+                reminderScheduler.schedule(copy.copy(id = savedId))
+            }
+            selectDate(targetDate)
+            onWidgetsRefresh()
+        }
     }
 
     private suspend fun commitSave(current: EditorState) {
