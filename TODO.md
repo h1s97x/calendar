@@ -9,7 +9,7 @@
 - [x] 日程议程小组件：新增「日程议程」桌面小组件，`WidgetFormatter.agendaData` 展示未来 7 天最多 4 条日程（今天 / 明天 / 后天或月 / 日、时间与标题），点击直接打开议程视图并定位今天；`AgendaWidgetProvider` + 单测
 - [x] TODO 核查：`TODO.md` 剩余候选仅 2028 年节假日（官方未公布，不可编造）与 CalDAV（与纯离线定位冲突），主代码无 TODO/FIXME 注释；本轮按 TODO 方向自主选取搜索、导出导入、小组件三项纯代码能力补齐
 - [x] 单测：新增搜索待办与快速新建（1）、ICS VTODO 编解码（4）、ViewModel 待办导入去重（1）、议程小组件格式化（2）与打开议程视图（1），共新增 9 个
-- 本轮收尾：`:app:testDebugUnitTest` 共 231 个单测（27 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 大小见下条版本记录，`:app:ktlintCheck` 通过
+- 本轮收尾：`:app:testDebugUnitTest` 共 231 个单测（27 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 11,616,667 字节（约 11.1 MB），`:app:ktlintCheck` 通过
 - 说明：本轮未开模拟器 / 真机，搜索 2.0 交互、ICS 待办往返与议程小组件桌面展示仅通过编译、ktlint、纯逻辑与 ViewModel 单测验证，见下方未验清单与 `docs/acceptance.md` 第 11 节
 
 ## 已完成（2026-12-30 · 重复日程范围、议程视图与提醒 2.0）
