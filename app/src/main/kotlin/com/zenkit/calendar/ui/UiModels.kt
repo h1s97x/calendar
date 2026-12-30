@@ -11,6 +11,7 @@ import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.event.RecurrencePreset
 import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.RecurrenceUnit
+import com.zenkit.calendar.domain.settings.ThemeMode
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoDateGroup
 import com.zenkit.calendar.domain.todo.TodoFilter
@@ -244,4 +245,5 @@ data class CalendarUiState(
     val search: SearchUiState,
     val settingsOpen: Boolean = false,
     val settingsMessage: String? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
 )

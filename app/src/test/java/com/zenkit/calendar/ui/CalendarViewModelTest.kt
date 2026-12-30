@@ -20,6 +20,7 @@ import com.zenkit.calendar.domain.holiday.HolidayYear
 import com.zenkit.calendar.domain.ics.IcsCodec
 import com.zenkit.calendar.domain.lunar.LunarInfo
 import com.zenkit.calendar.domain.lunar.LunarProvider
+import com.zenkit.calendar.domain.settings.ThemeMode
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoPriority
@@ -210,12 +211,21 @@ class CalendarViewModelTest {
         }
     }
 
-    private class FakeSettingsStore(initial: WeekStart) : SettingsStore {
+    private class FakeSettingsStore(
+        initial: WeekStart,
+        initialTheme: ThemeMode = ThemeMode.SYSTEM,
+    ) : SettingsStore {
         private val flow = MutableStateFlow(initial)
+        private val themeFlow = MutableStateFlow(initialTheme)
         override val weekStart: StateFlow<WeekStart> = flow
+        override val themeMode: StateFlow<ThemeMode> = themeFlow
 
         override fun setWeekStart(value: WeekStart) {
             flow.value = value
+        }
+
+        override fun setThemeMode(value: ThemeMode) {
+            themeFlow.value = value
         }
     }
 
@@ -1291,6 +1301,17 @@ class CalendarViewModelTest {
         `when`(f.holidayStore.importYearJson(json)).thenReturn(Result.success(holidayYear))
         val imported = f.vm.importHolidayJson(json)
         assertEquals(Result.success(holidayYear), imported)
+    }
+
+    @Test
+    fun `theme mode updates state and store`() {
+        val f = fix()
+        assertEquals(ThemeMode.SYSTEM, f.vm.uiState.value.themeMode)
+        f.vm.setThemeMode(ThemeMode.DARK)
+        assertEquals(ThemeMode.DARK, f.settingsStore.themeMode.value)
+        assertEquals(ThemeMode.DARK, f.vm.uiState.value.themeMode)
+        f.vm.setThemeMode(ThemeMode.LIGHT)
+        assertEquals(ThemeMode.LIGHT, f.vm.uiState.value.themeMode)
     }
 
     @Test

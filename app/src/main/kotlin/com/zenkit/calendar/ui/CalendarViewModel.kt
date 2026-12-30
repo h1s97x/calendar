@@ -29,6 +29,7 @@ import com.zenkit.calendar.domain.event.RecurrenceRule
 import com.zenkit.calendar.domain.event.SearchQuery
 import com.zenkit.calendar.domain.holiday.HolidayYear
 import com.zenkit.calendar.domain.ics.IcsCodec
+import com.zenkit.calendar.domain.settings.ThemeMode
 import com.zenkit.calendar.domain.todo.Todo
 import com.zenkit.calendar.domain.todo.TodoFilter
 import com.zenkit.calendar.domain.todo.TodoListRules
@@ -291,6 +292,7 @@ class CalendarViewModel(
         val tab: BottomTab,
         val settingsOpen: Boolean,
         val settingsMessage: String?,
+        val themeMode: ThemeMode,
     )
 
     private val overlayFlow: Flow<OverlayState> = combine(
@@ -298,8 +300,9 @@ class CalendarViewModel(
         bottomTab,
         settingsOpen,
         settingsMessage,
-    ) { editorState, tab, open, message ->
-        OverlayState(editorState, tab, open, message)
+        settingsStore.themeMode,
+    ) { editorState, tab, open, message, themeMode ->
+        OverlayState(editorState, tab, open, message, themeMode)
     }
 
     val uiState: StateFlow<CalendarUiState> = combine(
@@ -334,6 +337,7 @@ class CalendarViewModel(
             search = search,
             settingsOpen = overlay.settingsOpen,
             settingsMessage = overlay.settingsMessage,
+            themeMode = overlay.themeMode,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -838,6 +842,10 @@ class CalendarViewModel(
         onWidgetsRefresh()
     }
 
+    fun setThemeMode(value: ThemeMode) {
+        settingsStore.setThemeMode(value)
+    }
+
     /** 导入年度节假日 JSON；成功后清空标签缓存并触发界面刷新。 */
     fun importHolidayJson(json: String): Result<HolidayYear> =
         holidayStore.importYearJson(json).onSuccess {
@@ -1078,6 +1086,7 @@ class CalendarViewModel(
             search = SearchUiState(),
             settingsOpen = settingsOpen.value,
             settingsMessage = settingsMessage.value,
+            themeMode = settingsStore.themeMode.value,
         )
     }
 

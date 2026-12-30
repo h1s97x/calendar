@@ -94,8 +94,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleOpenIntent(intent)
 
         setContent {
-            CalendarTheme(darkTheme = isSystemInDarkTheme()) {
-                val state by viewModel.uiState.collectAsState()
+            val state by viewModel.uiState.collectAsState()
+            CalendarTheme(darkTheme = state.themeMode.isDark(isSystemInDarkTheme())) {
                 val responsiveLayout = rememberResponsiveLayout()
                 val context = LocalContext.current
                 val permissionLauncher = rememberLauncherForActivityResult(
@@ -352,10 +352,12 @@ class MainActivity : ComponentActivity() {
                         if (state.settingsOpen) {
                             SettingsDialog(
                                 weekStart = state.weekStartDay,
+                                themeMode = state.themeMode,
                                 message = state.settingsMessage,
                                 notificationsAllowed = notificationsAllowed,
                                 exactAlarmsAllowed = exactAlarmsAllowed,
                                 onSelectWeekStart = viewModel::setWeekStart,
+                                onSelectThemeMode = viewModel::setThemeMode,
                                 onRequestNotificationPermission = requestNotificationPermission,
                                 onOpenNotificationSettings = {
                                     openSystemSettings(

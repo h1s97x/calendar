@@ -18,15 +18,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.calendar.WeekStart
+import com.zenkit.calendar.domain.settings.ThemeMode
 
-/** 设置对话框：周起始日、提醒权限引导、节假日本地导入与 ICS 导入导出。 */
+/** 设置对话框：外观、周起始日、提醒权限引导、节假日本地导入与 ICS 导入导出。 */
 @Composable
 internal fun SettingsDialog(
     weekStart: WeekStart,
+    themeMode: ThemeMode,
     message: String?,
     notificationsAllowed: Boolean,
     exactAlarmsAllowed: Boolean,
     onSelectWeekStart: (WeekStart) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
@@ -55,6 +58,21 @@ internal fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Text(
+                    text = stringResource(R.string.settings_theme),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeMode.entries.forEach { mode ->
+                        SelectChip(
+                            text = stringResource(themeModeLabel(mode)),
+                            selected = themeMode == mode,
+                            onClick = { onSelectThemeMode(mode) },
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.settings_week_start),
                     fontSize = 14.sp,
@@ -195,4 +213,11 @@ internal fun SettingsDialog(
             }
         },
     )
+}
+
+@Composable
+private fun themeModeLabel(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.SYSTEM -> R.string.theme_system
+    ThemeMode.LIGHT -> R.string.theme_light
+    ThemeMode.DARK -> R.string.theme_dark
 }
