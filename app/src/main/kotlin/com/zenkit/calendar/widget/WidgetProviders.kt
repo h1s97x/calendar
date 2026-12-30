@@ -46,3 +46,23 @@ class MonthWidgetProvider : AppWidgetProvider() {
         }
     }
 }
+
+/** 桌面小组件：未来 7 天日程议程。 */
+class AgendaWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                CalendarWidgets.refresh(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}

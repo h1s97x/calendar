@@ -414,6 +414,13 @@ class CalendarViewModel(
         viewMode.value = viewModeAfterJump(viewMode.value)
     }
 
+    /** 打开议程视图并定位到指定日期（点击桌面议程小组件进入）。 */
+    fun openAgenda(date: LocalDate) {
+        bottomTab.value = BottomTab.CALENDAR
+        selectDate(date)
+        viewMode.value = CalendarViewMode.AGENDA
+    }
+
     /** 年视图点击某月标题：切到月视图并定位到该月。 */
     fun openMonth(month: YearMonth) {
         visibleMonth.value = month

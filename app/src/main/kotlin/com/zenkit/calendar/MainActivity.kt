@@ -409,6 +409,10 @@ class MainActivity : ComponentActivity() {
             viewModel.selectDate(EventTime.toLocalDate(startAt))
             intent?.removeExtra(CalendarNotifications.EXTRA_OPEN_AT)
         }
+        if (intent?.getBooleanExtra(CalendarNotifications.EXTRA_OPEN_AGENDA, false) == true) {
+            viewModel.openAgenda(viewModel.uiState.value.today)
+            intent.removeExtra(CalendarNotifications.EXTRA_OPEN_AGENDA)
+        }
         if (intent?.getBooleanExtra(CalendarNotifications.EXTRA_OPEN_TODO, false) == true) {
             viewModel.selectBottomTab(BottomTab.TODO)
             intent.removeExtra(CalendarNotifications.EXTRA_OPEN_TODO)

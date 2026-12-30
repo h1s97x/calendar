@@ -213,4 +213,65 @@ class WidgetFormatterTest {
         assertEquals("5", data.cells.single { it.isToday }.dayText)
         assertTrue(data.cells.none { it.hasEvents })
     }
+
+    @Test
+    fun `agenda widget lists next seven days with date labels and caps at four`() {
+        val today = LocalDate.of(2026, 12, 29)
+        val events = listOf(
+            timed(1, "今天九点", 2026, 12, 29, 9, 0),
+            timed(2, "明天早会", 2026, 12, 30, 8, 30),
+            CalendarEvent(
+                id = 3,
+                title = "全天活动",
+                startAt = dayStart(2026, 12, 31),
+                endAt = dayStart(2027, 1, 1),
+                allDay = true,
+            ),
+            timed(6, "一月二号", 2027, 1, 2, 8, 0),
+            timed(7, "超出上限", 2027, 1, 4, 9, 0),
+            timed(4, "第八天", 2027, 1, 5, 9, 0),
+        )
+
+        val data = WidgetFormatter.agendaData(events, today, zone)
+
+        assertEquals("未来 7 天日程", data.title)
+        assertEquals(listOf("今天九点", "明天早会", "全天活动", "一月二号"), data.lines.map { it.title })
+        assertEquals(listOf("今天", "明天", "后天", "1/2"), data.lines.map { it.dateText })
+        assertEquals(listOf("09:00", "08:30", "全天", "08:00"), data.lines.map { it.timeText })
+    }
+
+    @Test
+    fun `agenda widget expands recurrence skips excluded clamps ongoing and handles empty`() {
+        val today = LocalDate.of(2026, 12, 29)
+        val recurring = CalendarEvent(
+            id = 1,
+            title = "晨跑",
+            startAt = millisAt(2026, 12, 28, 7, 0),
+            endAt = millisAt(2026, 12, 28, 7, 30),
+            recurrence = RecurrenceRule(RecurrenceUnit.DAY, 1, null),
+            excludedDates = setOf(LocalDate.of(2026, 12, 30)),
+        )
+        val ongoing = CalendarEvent(
+            id = 2,
+            title = "出差",
+            startAt = dayStart(2026, 12, 28),
+            endAt = dayStart(2026, 12, 31),
+            allDay = true,
+        )
+
+        val data = WidgetFormatter.agendaData(listOf(recurring), today, zone)
+        assertEquals(
+            listOf("今天", "后天", "1/1", "1/2"),
+            data.lines.map { it.dateText },
+        )
+        assertTrue(data.lines.all { it.timeText == "07:00" && it.title == "晨跑" })
+
+        val withOngoing = WidgetFormatter.agendaData(listOf(ongoing), today, zone)
+        assertEquals("今天", withOngoing.lines.single().dateText)
+        assertEquals("全天", withOngoing.lines.single().timeText)
+
+        val empty = WidgetFormatter.agendaData(emptyList(), today, zone)
+        assertEquals("未来 7 天日程", empty.title)
+        assertTrue(empty.lines.isEmpty())
+    }
 }

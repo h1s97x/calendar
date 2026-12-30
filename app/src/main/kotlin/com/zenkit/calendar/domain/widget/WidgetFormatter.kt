@@ -35,10 +35,23 @@ data class MonthWidgetData(
     val cells: List<MonthWidgetCell>,
 )
 
+data class AgendaWidgetLine(
+    val dateText: String,
+    val timeText: String,
+    val title: String,
+)
+
+data class AgendaWidgetData(
+    val title: String,
+    val lines: List<AgendaWidgetLine>,
+)
+
 /** 桌面小组件展示数据的纯逻辑拼装，便于单元测试。 */
 object WidgetFormatter {
 
     const val TODAY_MAX_LINES = 3
+    const val AGENDA_DAYS = 7L
+    const val AGENDA_MAX_LINES = 4
     private val WEEKDAYS = listOf("一", "二", "三", "四", "五", "六", "日")
 
     fun todayData(
@@ -110,5 +123,50 @@ object WidgetFormatter {
             weekdayLabels = weekStart.orderedWeekdayIndices().map { WEEKDAYS[it] },
             cells = cells,
         )
+    }
+
+    /** 议程小组件：从今天起未来 [AGENDA_DAYS] 天的日程（展开重复并跳过排除日期），最多 [AGENDA_MAX_LINES] 条。 */
+    fun agendaData(
+        events: List<CalendarEvent>,
+        today: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): AgendaWidgetData {
+        val rangeStart = EventTime.dayStartMillis(today, zone)
+        val rangeEnd = EventTime.dayStartMillis(today.plusDays(AGENDA_DAYS), zone)
+        val lines = events
+            .flatMap { RecurrenceExpander.occurrencesInRange(it, rangeStart, rangeEnd, zone) }
+            .sortedWith(
+                compareBy(
+                    { it.startAt },
+                    { if (it.event.allDay) 0 else 1 },
+                    { it.event.id },
+                    { it.index },
+                ),
+            )
+            .take(AGENDA_MAX_LINES)
+            .map { occurrence ->
+                val startDate = EventTime.toLocalDate(occurrence.startAt, zone)
+                val displayDate = if (startDate.isBefore(today)) today else startDate
+                AgendaWidgetLine(
+                    dateText = agendaDateLabel(displayDate, today),
+                    timeText = if (occurrence.event.allDay) {
+                        "全天"
+                    } else {
+                        EventText.formatTime(occurrence.startAt, zone)
+                    },
+                    title = occurrence.event.title,
+                )
+            }
+        return AgendaWidgetData(
+            title = "未来 $AGENDA_DAYS 天日程",
+            lines = lines,
+        )
+    }
+
+    private fun agendaDateLabel(date: LocalDate, today: LocalDate): String = when (date) {
+        today -> "今天"
+        today.plusDays(1) -> "明天"
+        today.plusDays(2) -> "后天"
+        else -> "${date.monthValue}/${date.dayOfMonth}"
     }
 }

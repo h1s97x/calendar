@@ -26,6 +26,7 @@ object CalendarNotifications {
     const val EXTRA_TRIGGER_AT = "extra_trigger_at"
     const val EXTRA_REMINDER_MINUTES = "extra_reminder_minutes"
     const val EXTRA_OPEN_AT = "extra_open_at"
+    const val EXTRA_OPEN_AGENDA = "extra_open_agenda"
     const val ACTION_SNOOZE = "com.zenkit.calendar.action.SNOOZE"
     const val ACTION_SNOOZE_FIRE = "com.zenkit.calendar.action.SNOOZE_FIRE"
     const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"

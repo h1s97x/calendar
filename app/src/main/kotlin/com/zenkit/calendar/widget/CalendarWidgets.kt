@@ -11,6 +11,7 @@ import com.zenkit.calendar.MainActivity
 import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventTime
+import com.zenkit.calendar.domain.widget.AgendaWidgetData
 import com.zenkit.calendar.domain.widget.MonthWidgetData
 import com.zenkit.calendar.domain.widget.TodayWidgetData
 import com.zenkit.calendar.domain.widget.WidgetFormatter
@@ -23,11 +24,12 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-/** 刷新「今日日程」与「月历」桌面小组件。 */
+/** 刷新「今日日程」「月历」与「日程议程」桌面小组件。 */
 object CalendarWidgets {
 
     private const val REQUEST_CODE_TODAY = 9101
     private const val REQUEST_CODE_MONTH = 9102
+    private const val REQUEST_CODE_AGENDA = 9103
 
     private val TODAY_ROW_IDS = intArrayOf(
         R.id.widget_today_row_0,
@@ -43,6 +45,30 @@ object CalendarWidgets {
         R.id.widget_today_title_0,
         R.id.widget_today_title_1,
         R.id.widget_today_title_2,
+    )
+    private val AGENDA_ROW_IDS = intArrayOf(
+        R.id.widget_agenda_row_0,
+        R.id.widget_agenda_row_1,
+        R.id.widget_agenda_row_2,
+        R.id.widget_agenda_row_3,
+    )
+    private val AGENDA_DATE_IDS = intArrayOf(
+        R.id.widget_agenda_date_0,
+        R.id.widget_agenda_date_1,
+        R.id.widget_agenda_date_2,
+        R.id.widget_agenda_date_3,
+    )
+    private val AGENDA_TIME_IDS = intArrayOf(
+        R.id.widget_agenda_time_0,
+        R.id.widget_agenda_time_1,
+        R.id.widget_agenda_time_2,
+        R.id.widget_agenda_time_3,
+    )
+    private val AGENDA_NAME_IDS = intArrayOf(
+        R.id.widget_agenda_name_0,
+        R.id.widget_agenda_name_1,
+        R.id.widget_agenda_name_2,
+        R.id.widget_agenda_name_3,
     )
     private val MONTH_WEEKDAY_IDS = intArrayOf(
         R.id.widget_month_weekday_0,
@@ -70,7 +96,7 @@ object CalendarWidgets {
         R.id.widget_month_cell_39, R.id.widget_month_cell_40, R.id.widget_month_cell_41,
     )
 
-    /** 后台读取数据库并刷新两类小组件。 */
+    /** 后台读取数据库并刷新三类小组件。 */
     fun updateAll(context: Context) {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
@@ -88,6 +114,7 @@ object CalendarWidgets {
         withContext(Dispatchers.Main) {
             updateTodayWidgets(context, manager, events, today, zone)
             updateMonthWidgets(context, manager, events, today, weekStart, zone)
+            updateAgendaWidgets(context, manager, events, today, zone)
         }
     }
 
@@ -120,6 +147,51 @@ object CalendarWidgets {
         ids.forEach { widgetId ->
             manager.updateAppWidget(widgetId, buildMonthViews(context, data, today, zone))
         }
+    }
+
+    private fun updateAgendaWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        events: List<CalendarEvent>,
+        today: LocalDate,
+        zone: ZoneId,
+    ) {
+        val ids = manager.getAppWidgetIds(ComponentName(context, AgendaWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        val data = WidgetFormatter.agendaData(events, today, zone)
+        ids.forEach { widgetId ->
+            manager.updateAppWidget(widgetId, buildAgendaViews(context, data, today, zone))
+        }
+    }
+
+    private fun buildAgendaViews(
+        context: Context,
+        data: AgendaWidgetData,
+        today: LocalDate,
+        zone: ZoneId,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_agenda)
+        views.setTextViewText(R.id.widget_agenda_title, data.title)
+        for (index in AGENDA_ROW_IDS.indices) {
+            val line = data.lines.getOrNull(index)
+            if (line == null) {
+                views.setViewVisibility(AGENDA_ROW_IDS[index], android.view.View.GONE)
+            } else {
+                views.setViewVisibility(AGENDA_ROW_IDS[index], android.view.View.VISIBLE)
+                views.setTextViewText(AGENDA_DATE_IDS[index], line.dateText)
+                views.setTextViewText(AGENDA_TIME_IDS[index], line.timeText)
+                views.setTextViewText(AGENDA_NAME_IDS[index], line.title)
+            }
+        }
+        views.setViewVisibility(
+            R.id.widget_agenda_empty,
+            if (data.lines.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE,
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_agenda_root,
+            openAppIntent(context, REQUEST_CODE_AGENDA, today, zone, openAgenda = true),
+        )
+        return views
     }
 
     private fun buildTodayViews(
@@ -194,10 +266,12 @@ object CalendarWidgets {
         requestCode: Int,
         today: LocalDate,
         zone: ZoneId,
+        openAgenda: Boolean = false,
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(CalendarNotifications.EXTRA_OPEN_AT, EventTime.dayStartMillis(today, zone))
+            if (openAgenda) putExtra(CalendarNotifications.EXTRA_OPEN_AGENDA, true)
         }
         return PendingIntent.getActivity(
             context,

@@ -1247,6 +1247,21 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `openAgenda switches to calendar agenda view for the target date`() {
+        val f = fix()
+        f.vm.selectBottomTab(BottomTab.TODO)
+        f.vm.setViewMode(CalendarViewMode.MONTH)
+        val target = today.plusDays(3)
+
+        f.vm.openAgenda(target)
+
+        val state = f.vm.uiState.value
+        assertEquals(BottomTab.CALENDAR, state.bottomTab)
+        assertEquals(CalendarViewMode.AGENDA, state.viewMode)
+        assertEquals(target, state.selectedDate)
+    }
+
+    @Test
     fun `agenda view groups upcoming occurrences within thirty days`() {
         val f = fix()
         val todayEvent = CalendarEvent(
