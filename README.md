@@ -95,6 +95,33 @@
 ./gradlew :app:testDebugUnitTest
 ```
 
+## CI 与覆盖率
+
+- **持续集成**：CNB 通过 `.cnb.yml` 与 `ci/android.Dockerfile`（JDK 17 + Android SDK 36）运行流水线，并挂载 `gradle:/root/.gradle:copy-on-write` 缓存：
+  - 推送 `main`：`build-and-test` 运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；同一推送还会由 `sync-to-github` 同步到 GitHub 同名仓库。
+  - Pull Request 到 `main`：`pull-request-check` 运行同样的测试、构建、ktlint 与覆盖率检查；不引用密钥、不同步 GitHub。
+  - 另有 `calendar-skeleton-check`（push）与 `calendar-pr-skeleton-check`（PR）两项脚手架校验作业，保持不变。
+- **覆盖率**：使用 Kover Gradle 插件 `0.9.11`（Apache-2.0），仅统计 `:app` debug 变体的本地 JVM 单元测试（33 个测试文件 / 281 项测试），不包含 `androidTest` / 真机插桩测试；统计范围包含 Compose UI、Room/KSP 生成代码与 `BuildConfig` 等，未新增运行时依赖。
+- **最低门槛**：`app/build.gradle.kts` 的 Kover 验证规则要求 debug 变体行覆盖率（LINE）不低于 **24%**（`minBound(24)`），低于门槛时 `koverVerifyDebug` 失败并阻断流水线；门槛按当前 28.13% 基线留约 4 个百分点余量设置。
+- **当前基线（2027-01-01，0.0.7）**：行 28.13%（2326 / 8268）、指令 24.91%（17597 / 70642）、分支 31.47%（1251 / 3975）、方法 37.24%（413 / 1109）、类 57.33%（133 / 232）。
+- **本地执行**：
+
+  ```bash
+  # 单测、构建、ktlint 与覆盖率门槛一次跑完
+  ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck \
+    :app:koverXmlReportDebug :app:koverVerifyDebug
+
+  # 使用本地 zenkit-common 源码
+  ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck \
+    :app:koverXmlReportDebug :app:koverVerifyDebug \
+    -PzenkitCommonPath=<zenkit-common 路径>
+
+  # 单独生成 HTML / XML 覆盖率报告（会自动运行 debug 单测）
+  ./gradlew :app:koverHtmlReportDebug :app:koverXmlReportDebug
+  ```
+
+  覆盖率报告位于 `app/build/reports/kover/reportDebug.xml` 与 `app/build/reports/kover/htmlDebug/index.html`（生成 HTML 需执行 `:app:koverHtmlReportDebug`）；详细基线见 `docs/ENGINEERING.md`。
+
 ## 权限与隐私
 
 - 通知（`POST_NOTIFICATIONS`）：Android 13 及以上用于发送日程与待办提醒

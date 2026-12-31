@@ -2,6 +2,18 @@
 
 版本号见 `gradle.properties`（`VERSION_NAME` / `VERSION_CODE`）。开发过程按「一提交一功能单元」的原子提交推进（`type(scope): 中文简述`），下面按版本汇总面向使用者的变化。
 
+## [0.0.7] - 2027-01-01
+
+CI 与覆盖率铺设：推送与 PR 都跑覆盖率门禁。
+
+### 工程化
+- `.cnb.yml`：`main.push` 的 `build-and-test` 增加 `:app:koverXmlReportDebug` 与 `:app:koverVerifyDebug`；新增 `main.pull_request` 作业 `pull-request-check`，运行同样的单测、构建、ktlint 与覆盖率检查，不引用密钥、不同步 GitHub；`sync-to-github` 仍只在推送 `main` 时执行
+- `app/build.gradle.kts` 新增 Kover 验证规则：debug 变体行覆盖率不低于 24%（`minBound(24)`）；当前基线 28.13%，留约 4 个百分点余量防止回退，低于门槛时流水线失败
+- README 新增「CI 与覆盖率」章节，`docs/ENGINEERING.md` 同步门禁与最新基线
+
+### 说明
+- 本轮不改业务功能、不新增依赖；单测保持 281 个（33 个测试文件）
+
 ## [0.0.6] - 2027-01-01
 
 桌面小组件升级：按日期打开应用、切换月份与可配置显示内容。

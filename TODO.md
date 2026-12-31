@@ -1,6 +1,15 @@
 # TODO 与未验清单
 
-> 更新于 2026-12-31。每轮交付前同步本文件。「已验」指在模拟器（共享主模拟器 `CnbPocket_API36`，或在共享锁被长时间占用时用的一次性独立 AVD `CalendarQA_API36`，后者用完即关停删除）上实际查看截图或查询数据库确认；「未验」如实列出，留待真机与后续验收。未验项已整理为逐条验收脚本，见 [`docs/acceptance.md`](docs/acceptance.md)。
+> 更新于 2027-01-01。每轮交付前同步本文件。「已验」指在模拟器（共享主模拟器 `CnbPocket_API36`，或在共享锁被长时间占用时用的一次性独立 AVD `CalendarQA_API36`，后者用完即关停删除）上实际查看截图或查询数据库确认；「未验」如实列出，留待真机与后续验收。未验项已整理为逐条验收脚本，见 [`docs/acceptance.md`](docs/acceptance.md)。
+
+## 已完成（2027-01-01 · CI 与覆盖率铺设）
+
+- [x] 流水线：`.cnb.yml` 的 `main.push` 作业 `build-and-test` 增加 `:app:koverXmlReportDebug` 与 `:app:koverVerifyDebug`；新增 `main.pull_request` 作业 `pull-request-check`，运行同样的单测 / 构建 / ktlint / 覆盖率检查，不引用密钥、不同步 GitHub；`sync-to-github` 仍只在 `main.push` 执行；原有两项脚手架校验作业保持不变
+- [x] 覆盖率门槛：`app/build.gradle.kts` 为 debug 变体配置 Kover `verify` 规则 `minBound(24)`（行覆盖率不低于 24%）；先用 `:app:koverXmlReportDebug` 测得当前基线 28.13%，留约 4 个百分点余量
+- [x] 门槛有效性：本地把门槛临时调到 99 时 `:app:koverVerifyDebug` 报 `Rule violated: lines covered percentage is 28.132600, but expected minimum is 99` 并失败，恢复 24 后通过
+- [x] 文档：README 新增「CI 与覆盖率」章节，CHANGELOG / 本文件 / `docs/ENGINEERING.md` 同步门禁与最新基线
+- 本轮收尾：`:app:testDebugUnitTest` 共 281 个单测（33 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 11,701,113 字节（约 11.2 MB，versionCode 7 / versionName 0.0.7），`:app:ktlintCheck` 与 `:app:koverVerifyDebug` 通过
+- 说明：本轮未改业务功能、未新增依赖；新增的 `pull-request-check` 与覆盖率门禁只在本地验证通过，尚未在 CNB 上实跑，见下方未验清单
 
 ## 已完成（2027-01-01 · 桌面小组件：点击打开对应日期、切换月份与可配置显示内容）
 
@@ -131,6 +140,7 @@
 
 ## 未验清单（留待真机 / 后续验收）
 
+- [ ] CI 与覆盖率铺设验收：在 CNB 上确认 `main.push` 的 `build-and-test` 与 `main.pull_request` 的 `pull-request-check` 都跑通单测 / 构建 / ktlint / `koverXmlReportDebug` / `koverVerifyDebug`；PR 作业不引用密钥、不同步 GitHub；`sync-to-github` 仍只在推送 `main` 时执行；覆盖率回退到 24% 以下时流水线能阻断
 - [ ] 桌面小组件升级真机验收：可配置「日历」小组件添加与长按重新配置（月历 / 议程列表、今天 / 未来 3 天 / 未来 7 天）、月历「‹ / 今天 / ›」切换月份与回到本月、点击日期或事件打开应用对应日期、议程标题与空态文案、增删改日程后自动刷新、删除后重新添加不带旧月份、缩放与 TalkBack；详见 `docs/acceptance.md` 第 14 节
 - [ ] 快速添加真机验收：新建日程 / 待办输入含日期时间标题时显示「识别为：…」与「应用」，点击后起止时间 / 全天 / 截止日期填入正确且标题不变，仅日期建议保留原时段与全天跨度，编辑已有条目时不显示，各识别写法（相对日 / 星期 / 显式日期 / 中文时间 / 时段 / 时长 / 全天）在真机输入法下正常；详见 `docs/acceptance.md` 第 13 节
 - [ ] 外观主题真机验收：设置页「外观」三选胶囊切换「跟随系统 / 浅色 / 深色」后整个界面即时变色，杀进程重开与切换系统深浅色后选择保持且「跟随系统」即时跟随；详见 `docs/acceptance.md` 第 13 节
