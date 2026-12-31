@@ -40,6 +40,10 @@
         </receiver>
 
         <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.TodayWidgetProvider"
             android:exported="true"
             android:label="@string/widget_today_label">

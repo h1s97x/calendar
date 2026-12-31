@@ -33,6 +33,7 @@ object CalendarWidgets {
     private const val REQUEST_CODE_AGENDA = 9103
     private const val REQUEST_CODE_MONTH_CELL = 9104
     private const val REQUEST_CODE_AGENDA_LINE = 9105
+    private const val REQUEST_CODE_MONTH_ACTION = 9106
 
     private val TODAY_ROW_IDS = intArrayOf(
         R.id.widget_today_row_0,
@@ -121,6 +122,33 @@ object CalendarWidgets {
         }
     }
 
+    /** 只刷新 [widgetId] 所属的那一类小组件（月份切换、回到本月等点击后使用）。 */
+    suspend fun refreshWidget(context: Context, widgetId: Int) {
+        val app = context.applicationContext as? CalendarApplication ?: return
+        val manager = AppWidgetManager.getInstance(context) ?: return
+        val events = app.eventRepository.all()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        val weekStart = app.settingsStore.weekStart.value
+        withContext(Dispatchers.Main) {
+            when {
+                widgetId in manager.getAppWidgetIds(
+                    ComponentName(context, TodayWidgetProvider::class.java),
+                ) -> updateTodayWidgets(context, manager, events, today, zone)
+
+                widgetId in manager.getAppWidgetIds(
+                    ComponentName(context, MonthWidgetProvider::class.java),
+                ) -> updateMonthWidgets(context, manager, events, today, weekStart, zone)
+
+                widgetId in manager.getAppWidgetIds(
+                    ComponentName(context, AgendaWidgetProvider::class.java),
+                ) -> updateAgendaWidgets(context, manager, events, today, zone)
+
+                else -> Unit
+            }
+        }
+    }
+
     private fun updateTodayWidgets(
         context: Context,
         manager: AppWidgetManager,
@@ -146,8 +174,9 @@ object CalendarWidgets {
     ) {
         val ids = manager.getAppWidgetIds(ComponentName(context, MonthWidgetProvider::class.java))
         if (ids.isEmpty()) return
-        val data = WidgetFormatter.monthData(events, YearMonth.from(today), today, weekStart, zone)
         ids.forEach { widgetId ->
+            val month = CalendarWidgetStore.loadMonth(context, widgetId) ?: YearMonth.from(today)
+            val data = WidgetFormatter.monthData(events, month, today, weekStart, zone)
             manager.updateAppWidget(widgetId, buildMonthViews(context, data, widgetId, today, zone))
         }
     }
@@ -246,6 +275,21 @@ object CalendarWidgets {
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_month)
         views.setTextViewText(R.id.widget_month_title, data.title)
+        views.setContentDescription(R.id.widget_month_prev, context.getString(R.string.widget_month_prev_desc))
+        views.setContentDescription(R.id.widget_month_today, context.getString(R.string.widget_month_today_desc))
+        views.setContentDescription(R.id.widget_month_next, context.getString(R.string.widget_month_next_desc))
+        views.setOnClickPendingIntent(
+            R.id.widget_month_prev,
+            monthActionIntent(context, widgetId, WidgetActionReceiver.ACTION_MONTH_PREV),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_month_today,
+            monthActionIntent(context, widgetId, WidgetActionReceiver.ACTION_TODAY),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_month_next,
+            monthActionIntent(context, widgetId, WidgetActionReceiver.ACTION_MONTH_NEXT),
+        )
         data.weekdayLabels.forEachIndexed { index, label ->
             MONTH_WEEKDAY_IDS.getOrNull(index)?.let { views.setTextViewText(it, label) }
         }
@@ -290,6 +334,20 @@ object CalendarWidgets {
      * 打开应用并定位到 [date]。[key] 用于区分不同小组件 / 格子 / 条目的 PendingIntent
      * （同一 requestCode 下 data 不同的 Intent 互不覆盖）。
      */
+    private fun monthActionIntent(context: Context, widgetId: Int, action: String): PendingIntent {
+        val intent = Intent(context, WidgetActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(WidgetActionReceiver.EXTRA_WIDGET_ID, widgetId)
+            data = Uri.parse("zenkit://calendar/widget-action/$widgetId/$action")
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_MONTH_ACTION,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun openAppIntent(
         context: Context,
         requestCode: Int,

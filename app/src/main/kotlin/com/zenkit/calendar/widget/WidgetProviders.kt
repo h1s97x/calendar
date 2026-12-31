@@ -7,6 +7,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/** 在广播窗口内异步刷新全部小组件，完成后归还广播结果。 */
+internal fun AppWidgetProvider.refreshAllWidgets(context: Context) {
+    val pendingResult = goAsync()
+    val appContext = context.applicationContext
+    CoroutineScope(Dispatchers.IO).launch {
+        try {
+            CalendarWidgets.refresh(appContext)
+        } finally {
+            pendingResult.finish()
+        }
+    }
+}
+
 /** 桌面小组件：今日日程。 */
 class TodayWidgetProvider : AppWidgetProvider() {
 
@@ -15,19 +28,11 @@ class TodayWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        val pendingResult = goAsync()
-        val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                CalendarWidgets.refresh(appContext)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        refreshAllWidgets(context)
     }
 }
 
-/** 桌面小组件：当月月历。 */
+/** 桌面小组件：月历（可切换月份、回到本月）。 */
 class MonthWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -35,15 +40,12 @@ class MonthWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        val pendingResult = goAsync()
-        val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                CalendarWidgets.refresh(appContext)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        refreshAllWidgets(context)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { CalendarWidgetStore.clearMonth(context, it) }
     }
 }
 
@@ -55,14 +57,6 @@ class AgendaWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        val pendingResult = goAsync()
-        val appContext = context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                CalendarWidgets.refresh(appContext)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        refreshAllWidgets(context)
     }
 }

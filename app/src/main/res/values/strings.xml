@@ -322,4 +322,10 @@
     <string name="widget_agenda_label">日程议程</string>
     <string name="widget_agenda_description">列出未来 7 天的日程</string>
     <string name="widget_agenda_empty">未来 7 天没有日程</string>
+    <string name="widget_month_prev_symbol">‹</string>
+    <string name="widget_month_next_symbol">›</string>
+    <string name="widget_month_today">今天</string>
+    <string name="widget_month_prev_desc">上个月</string>
+    <string name="widget_month_next_desc">下个月</string>
+    <string name="widget_month_today_desc">回到本月</string>
 </resources>
