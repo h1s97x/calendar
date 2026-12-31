@@ -9,7 +9,7 @@
 - [x] 可配置日历小组件：新增 `CalendarWidgetProvider` 与配置页 `CalendarWidgetConfigActivity`（添加 / 长按重新配置时选择「月历」或「议程列表」，议程可选今天 / 未来 3 天 / 未来 7 天），`widgetFeatures=reconfigurable`；`WidgetFormatter.agendaData` 支持按天数展示并给出对应标题与空态文案；`CalendarWidgetConfig` 纯逻辑回退 + 单测
 - [x] 自动刷新：应用内新增 / 修改 / 删除 / 复制 / 导入日程后统一调用 `CalendarWidgets.updateAll`，覆盖原有三类与新增可配置小组件；定时刷新（30 分钟）与开机 / 时间 / 时区变化刷新保持不变
 - [x] 单测：新增 `CalendarWidgetConfigTest`（4）、`CalendarWidgetMonthTest`（4）与 `WidgetFormatterTest` 点击日期 / 议程窗口 / 非当前月（2），共新增 10 个
-- 本轮收尾：`:app:testDebugUnitTest` 共 281 个单测（33 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为待回填字节，`:app:ktlintCheck` 通过
+- 本轮收尾：`:app:testDebugUnitTest` 共 281 个单测（33 个测试文件）全部通过，`:app:assembleDebug` 生成的 debug APK 为 11,701,113 字节（约 11.2 MB），`:app:ktlintCheck` 通过
 - 说明：本轮未开模拟器 / 真机，小组件桌面添加与配置页交互、月份切换与回到本月按钮、点击日期 / 事件跳转、可配置小组件议程范围展示仅通过编译、ktlint 与纯逻辑单测验证，见下方未验清单与 `docs/acceptance.md` 第 14 节
 
 ## 已完成（2026-12-31 · 竞品对标第四轮：快速添加、外观主题、清除已完成待办与批量删除日程）
