@@ -23,7 +23,7 @@
   ```
 
 - Gradle 缓存：声明 `gradle:/root/.gradle:copy-on-write` 数据卷。
-- 未验证：新增的 `pull-request-check` 与覆盖率门禁已在本地验证通过，尚未在 CNB 上实跑（推送 main 后查看流水线结果）。
+- CNB 实跑（2027-01-01）：推送 `main`（`e6e48f6`）触发流水线 `cnb-04a-1kb6l20a2`，`build-and-test`（含 `koverXmlReportDebug` / `koverVerifyDebug`）、`calendar-skeleton-check`、`sync-to-github` 三条作业全部成功；`pull-request-check` 尚无 PR 触发，未实跑。
 
 ## 本地基线（2027-01-01，0.0.7）
 
