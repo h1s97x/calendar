@@ -284,6 +284,58 @@ class WidgetFormatterTest {
 
         val empty = WidgetFormatter.agendaData(emptyList(), today, zone)
         assertEquals("未来 7 天日程", empty.title)
+        assertEquals("未来 7 天没有日程", empty.emptyText)
         assertTrue(empty.lines.isEmpty())
+    }
+
+    @Test
+    fun `agenda widget supports today only and three day windows`() {
+        val today = LocalDate.of(2026, 12, 29)
+        val events = listOf(
+            timed(1, "今天九点", 2026, 12, 29, 9, 0),
+            timed(2, "今天十一点", 2026, 12, 29, 11, 0),
+            timed(3, "明天早会", 2026, 12, 30, 8, 30),
+            timed(4, "后天评审", 2026, 12, 31, 14, 0),
+            timed(5, "大后天", 2027, 1, 1, 9, 0),
+        )
+
+        val todayOnly = WidgetFormatter.agendaData(events, today, zone, days = 1L)
+        assertEquals("今日日程", todayOnly.title)
+        assertEquals("今天没有日程", todayOnly.emptyText)
+        assertEquals(listOf("今天九点", "今天十一点"), todayOnly.lines.map { it.title })
+        assertTrue(todayOnly.lines.all { it.epochDay == today.toEpochDay() })
+
+        val threeDays = WidgetFormatter.agendaData(events, today, zone, days = 3L)
+        assertEquals("未来 3 天日程", threeDays.title)
+        assertEquals("未来 3 天没有日程", threeDays.emptyText)
+        assertEquals(
+            listOf("今天九点", "今天十一点", "明天早会", "后天评审"),
+            threeDays.lines.map { it.title },
+        )
+
+        val emptyToday = WidgetFormatter.agendaData(emptyList(), today, zone, days = 1L)
+        assertTrue(emptyToday.lines.isEmpty())
+        assertEquals("今天没有日程", emptyToday.emptyText)
+    }
+
+    @Test
+    fun `month data for another month keeps events and drops today highlight`() {
+        val today = LocalDate.of(2027, 1, 1)
+        val events = listOf(timed(1, "二月会议", 2027, 2, 10, 9, 0))
+
+        val data = WidgetFormatter.monthData(
+            events,
+            YearMonth.of(2027, 2),
+            today,
+            WeekStart.MONDAY,
+            zone,
+        )
+
+        assertEquals("2027年2月", data.title)
+        assertEquals(42, data.cells.size)
+        assertTrue(data.cells.none { it.isToday })
+        val byDay = data.cells.filter { it.inMonth }.associateBy { it.dayText.toInt() }
+        assertTrue(byDay.getValue(10).hasEvents)
+        assertFalse(byDay.getValue(1).hasEvents)
     }
 }

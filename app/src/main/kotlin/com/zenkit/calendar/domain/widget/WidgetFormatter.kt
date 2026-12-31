@@ -48,6 +48,7 @@ data class AgendaWidgetLine(
 data class AgendaWidgetData(
     val title: String,
     val lines: List<AgendaWidgetLine>,
+    val emptyText: String,
 )
 
 /** 桌面小组件展示数据的纯逻辑拼装，便于单元测试。 */
@@ -130,14 +131,19 @@ object WidgetFormatter {
         )
     }
 
-    /** 议程小组件：从今天起未来 [AGENDA_DAYS] 天的日程（展开重复并跳过排除日期），最多 [AGENDA_MAX_LINES] 条。 */
+    /**
+     * 议程小组件：从今天起未来 [days] 天的日程（展开重复并跳过排除日期），最多 [maxLines] 条。
+     * [days] 为 1 时只显示今天。
+     */
     fun agendaData(
         events: List<CalendarEvent>,
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
+        days: Long = AGENDA_DAYS,
+        maxLines: Int = AGENDA_MAX_LINES,
     ): AgendaWidgetData {
         val rangeStart = EventTime.dayStartMillis(today, zone)
-        val rangeEnd = EventTime.dayStartMillis(today.plusDays(AGENDA_DAYS), zone)
+        val rangeEnd = EventTime.dayStartMillis(today.plusDays(days.coerceAtLeast(1L)), zone)
         val lines = events
             .flatMap { RecurrenceExpander.occurrencesInRange(it, rangeStart, rangeEnd, zone) }
             .sortedWith(
@@ -148,7 +154,7 @@ object WidgetFormatter {
                     { it.index },
                 ),
             )
-            .take(AGENDA_MAX_LINES)
+            .take(maxLines.coerceAtLeast(0))
             .map { occurrence ->
                 val startDate = EventTime.toLocalDate(occurrence.startAt, zone)
                 val displayDate = if (startDate.isBefore(today)) today else startDate
@@ -164,10 +170,17 @@ object WidgetFormatter {
                 )
             }
         return AgendaWidgetData(
-            title = "未来 $AGENDA_DAYS 天日程",
+            title = agendaTitle(days),
             lines = lines,
+            emptyText = agendaEmptyText(days),
         )
     }
+
+    private fun agendaTitle(days: Long): String =
+        if (days <= 1L) "今日日程" else "未来 $days 天日程"
+
+    private fun agendaEmptyText(days: Long): String =
+        if (days <= 1L) "今天没有日程" else "未来 $days 天没有日程"
 
     private fun agendaDateLabel(date: LocalDate, today: LocalDate): String = when (date) {
         today -> "今天"

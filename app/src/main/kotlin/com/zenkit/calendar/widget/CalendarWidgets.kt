@@ -13,6 +13,7 @@ import com.zenkit.calendar.R
 import com.zenkit.calendar.domain.event.CalendarEvent
 import com.zenkit.calendar.domain.event.EventTime
 import com.zenkit.calendar.domain.widget.AgendaWidgetData
+import com.zenkit.calendar.domain.widget.CalendarWidgetMode
 import com.zenkit.calendar.domain.widget.MonthWidgetData
 import com.zenkit.calendar.domain.widget.TodayWidgetData
 import com.zenkit.calendar.domain.widget.WidgetFormatter
@@ -25,7 +26,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-/** 刷新「今日日程」「月历」与「日程议程」桌面小组件。 */
+/** 刷新「今日日程」「月历」「日程议程」与可配置「日历」桌面小组件。 */
 object CalendarWidgets {
 
     private const val REQUEST_CODE_TODAY = 9101
@@ -119,6 +120,7 @@ object CalendarWidgets {
             updateTodayWidgets(context, manager, events, today, zone)
             updateMonthWidgets(context, manager, events, today, weekStart, zone)
             updateAgendaWidgets(context, manager, events, today, zone)
+            updateConfiguredWidgets(context, manager, events, today, weekStart, zone)
         }
     }
 
@@ -143,6 +145,10 @@ object CalendarWidgets {
                 widgetId in manager.getAppWidgetIds(
                     ComponentName(context, AgendaWidgetProvider::class.java),
                 ) -> updateAgendaWidgets(context, manager, events, today, zone)
+
+                widgetId in manager.getAppWidgetIds(
+                    ComponentName(context, CalendarWidgetProvider::class.java),
+                ) -> updateConfiguredWidgets(context, manager, events, today, weekStart, zone)
 
                 else -> Unit
             }
@@ -196,6 +202,47 @@ object CalendarWidgets {
         }
     }
 
+    private fun updateConfiguredWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        events: List<CalendarEvent>,
+        today: LocalDate,
+        weekStart: com.zenkit.calendar.domain.calendar.WeekStart,
+        zone: ZoneId,
+    ) {
+        val ids = manager.getAppWidgetIds(ComponentName(context, CalendarWidgetProvider::class.java))
+        if (ids.isEmpty()) return
+        ids.forEach { widgetId ->
+            val config = CalendarWidgetStore.loadConfig(context, widgetId)
+            val views = when (config.mode) {
+                CalendarWidgetMode.MONTH -> {
+                    val month = CalendarWidgetStore.loadMonth(context, widgetId) ?: YearMonth.from(today)
+                    buildMonthViews(
+                        context,
+                        WidgetFormatter.monthData(events, month, today, weekStart, zone),
+                        widgetId,
+                        today,
+                        zone,
+                    )
+                }
+
+                CalendarWidgetMode.AGENDA -> buildAgendaViews(
+                    context,
+                    WidgetFormatter.agendaData(
+                        events,
+                        today,
+                        zone,
+                        days = config.normalizedAgendaDays.toLong(),
+                    ),
+                    widgetId,
+                    today,
+                    zone,
+                )
+            }
+            manager.updateAppWidget(widgetId, views)
+        }
+    }
+
     private fun buildAgendaViews(
         context: Context,
         data: AgendaWidgetData,
@@ -226,6 +273,7 @@ object CalendarWidgets {
                 )
             }
         }
+        views.setTextViewText(R.id.widget_agenda_empty, data.emptyText)
         views.setViewVisibility(
             R.id.widget_agenda_empty,
             if (data.lines.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE,

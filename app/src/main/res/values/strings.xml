@@ -328,4 +328,16 @@
     <string name="widget_month_prev_desc">上个月</string>
     <string name="widget_month_next_desc">下个月</string>
     <string name="widget_month_today_desc">回到本月</string>
+    <string name="widget_calendar_label">日历</string>
+    <string name="widget_calendar_description">可配置展示月历或议程列表，可切换月份、回到本月并点击打开对应日期</string>
+    <string name="widget_config_title">日历小组件</string>
+    <string name="widget_config_hint">选择小组件显示的内容，长按小组件可重新配置；点击日期或事件会直接打开应用中的对应日期。</string>
+    <string name="widget_config_mode">显示内容</string>
+    <string name="widget_config_mode_month">月历</string>
+    <string name="widget_config_mode_agenda">议程列表</string>
+    <string name="widget_config_agenda_days">议程范围</string>
+    <string name="widget_config_days_today">今天</string>
+    <string name="widget_config_days_3">未来 3 天</string>
+    <string name="widget_config_days_7">未来 7 天</string>
+    <string name="widget_config_confirm">完成</string>
 </resources>
