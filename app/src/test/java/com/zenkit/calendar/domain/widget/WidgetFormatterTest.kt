@@ -110,8 +110,10 @@ class WidgetFormatterTest {
         // 2026-12-01 是周二，周一开头首格为 11-30
         assertFalse(data.cells[0].inMonth)
         assertEquals("", data.cells[0].dayText)
+        assertEquals(LocalDate.of(2026, 11, 30).toEpochDay(), data.cells[0].epochDay)
         assertEquals("1", data.cells[1].dayText)
         assertTrue(data.cells[1].inMonth)
+        assertEquals(LocalDate.of(2026, 12, 1).toEpochDay(), data.cells[1].epochDay)
 
         val byDay = data.cells.filter { it.inMonth }.associateBy { it.dayText.toInt() }
         assertTrue(byDay.getValue(5).isWeekend)
@@ -238,6 +240,15 @@ class WidgetFormatterTest {
         assertEquals(listOf("今天九点", "明天早会", "全天活动", "一月二号"), data.lines.map { it.title })
         assertEquals(listOf("今天", "明天", "后天", "1/2"), data.lines.map { it.dateText })
         assertEquals(listOf("09:00", "08:30", "全天", "08:00"), data.lines.map { it.timeText })
+        assertEquals(
+            listOf(
+                today.toEpochDay(),
+                today.plusDays(1).toEpochDay(),
+                today.plusDays(2).toEpochDay(),
+                LocalDate.of(2027, 1, 2).toEpochDay(),
+            ),
+            data.lines.map { it.epochDay },
+        )
     }
 
     @Test
@@ -269,6 +280,7 @@ class WidgetFormatterTest {
         val withOngoing = WidgetFormatter.agendaData(listOf(ongoing), today, zone)
         assertEquals("今天", withOngoing.lines.single().dateText)
         assertEquals("全天", withOngoing.lines.single().timeText)
+        assertEquals(today.toEpochDay(), withOngoing.lines.single().epochDay)
 
         val empty = WidgetFormatter.agendaData(emptyList(), today, zone)
         assertEquals("未来 7 天日程", empty.title)

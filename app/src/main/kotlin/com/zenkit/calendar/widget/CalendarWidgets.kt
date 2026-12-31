@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.RemoteViews
 import com.zenkit.calendar.CalendarApplication
 import com.zenkit.calendar.MainActivity
@@ -30,6 +31,8 @@ object CalendarWidgets {
     private const val REQUEST_CODE_TODAY = 9101
     private const val REQUEST_CODE_MONTH = 9102
     private const val REQUEST_CODE_AGENDA = 9103
+    private const val REQUEST_CODE_MONTH_CELL = 9104
+    private const val REQUEST_CODE_AGENDA_LINE = 9105
 
     private val TODAY_ROW_IDS = intArrayOf(
         R.id.widget_today_row_0,
@@ -145,7 +148,7 @@ object CalendarWidgets {
         if (ids.isEmpty()) return
         val data = WidgetFormatter.monthData(events, YearMonth.from(today), today, weekStart, zone)
         ids.forEach { widgetId ->
-            manager.updateAppWidget(widgetId, buildMonthViews(context, data, today, zone))
+            manager.updateAppWidget(widgetId, buildMonthViews(context, data, widgetId, today, zone))
         }
     }
 
@@ -160,13 +163,14 @@ object CalendarWidgets {
         if (ids.isEmpty()) return
         val data = WidgetFormatter.agendaData(events, today, zone)
         ids.forEach { widgetId ->
-            manager.updateAppWidget(widgetId, buildAgendaViews(context, data, today, zone))
+            manager.updateAppWidget(widgetId, buildAgendaViews(context, data, widgetId, today, zone))
         }
     }
 
     private fun buildAgendaViews(
         context: Context,
         data: AgendaWidgetData,
+        widgetId: Int,
         today: LocalDate,
         zone: ZoneId,
     ): RemoteViews {
@@ -181,6 +185,16 @@ object CalendarWidgets {
                 views.setTextViewText(AGENDA_DATE_IDS[index], line.dateText)
                 views.setTextViewText(AGENDA_TIME_IDS[index], line.timeText)
                 views.setTextViewText(AGENDA_NAME_IDS[index], line.title)
+                views.setOnClickPendingIntent(
+                    AGENDA_ROW_IDS[index],
+                    openAppIntent(
+                        context,
+                        REQUEST_CODE_AGENDA_LINE,
+                        LocalDate.ofEpochDay(line.epochDay),
+                        zone,
+                        key = "line-$widgetId-$index",
+                    ),
+                )
             }
         }
         views.setViewVisibility(
@@ -226,6 +240,7 @@ object CalendarWidgets {
     private fun buildMonthViews(
         context: Context,
         data: MonthWidgetData,
+        widgetId: Int,
         today: LocalDate,
         zone: ZoneId,
     ): RemoteViews {
@@ -253,6 +268,16 @@ object CalendarWidgets {
                 "setBackgroundResource",
                 if (cell.isToday) R.drawable.widget_cell_today else 0,
             )
+            views.setOnClickPendingIntent(
+                id,
+                openAppIntent(
+                    context,
+                    REQUEST_CODE_MONTH_CELL,
+                    LocalDate.ofEpochDay(cell.epochDay),
+                    zone,
+                    key = "cell-$widgetId-$index",
+                ),
+            )
         }
         views.setOnClickPendingIntent(
             R.id.widget_month_root,
@@ -261,17 +286,23 @@ object CalendarWidgets {
         return views
     }
 
+    /**
+     * 打开应用并定位到 [date]。[key] 用于区分不同小组件 / 格子 / 条目的 PendingIntent
+     * （同一 requestCode 下 data 不同的 Intent 互不覆盖）。
+     */
     private fun openAppIntent(
         context: Context,
         requestCode: Int,
-        today: LocalDate,
+        date: LocalDate,
         zone: ZoneId,
         openAgenda: Boolean = false,
+        key: String? = null,
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(CalendarNotifications.EXTRA_OPEN_AT, EventTime.dayStartMillis(today, zone))
+            putExtra(CalendarNotifications.EXTRA_OPEN_AT, EventTime.dayStartMillis(date, zone))
             if (openAgenda) putExtra(CalendarNotifications.EXTRA_OPEN_AGENDA, true)
+            if (key != null) data = Uri.parse("zenkit://calendar/widget/$key")
         }
         return PendingIntent.getActivity(
             context,

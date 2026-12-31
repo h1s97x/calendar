@@ -27,6 +27,8 @@ data class MonthWidgetCell(
     val isWeekend: Boolean,
     val inMonth: Boolean,
     val hasEvents: Boolean,
+    /** 格子对应的日期（epochDay），点击后直接打开应用中的这一天。 */
+    val epochDay: Long,
 )
 
 data class MonthWidgetData(
@@ -39,6 +41,8 @@ data class AgendaWidgetLine(
     val dateText: String,
     val timeText: String,
     val title: String,
+    /** 该条日程展示的日期（epochDay），点击后直接打开应用中的这一天。 */
+    val epochDay: Long,
 )
 
 data class AgendaWidgetData(
@@ -116,6 +120,7 @@ object WidgetFormatter {
                 isWeekend = cell.date.dayOfWeek.value >= 6,
                 inMonth = cell.inCurrentMonth,
                 hasEvents = cell.inCurrentMonth && cell.date in datesWithEvents,
+                epochDay = cell.date.toEpochDay(),
             )
         }
         return MonthWidgetData(
@@ -155,6 +160,7 @@ object WidgetFormatter {
                         EventText.formatTime(occurrence.startAt, zone)
                     },
                     title = occurrence.event.title,
+                    epochDay = displayDate.toEpochDay(),
                 )
             }
         return AgendaWidgetData(
